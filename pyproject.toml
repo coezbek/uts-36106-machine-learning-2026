@@ -1,0 +1,19 @@
+[project]
+name = "uts-36106-machine-learning-2026"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "altair>=5.5.0",
+    "ipykernel>=7.2.0",
+    "jupytext>=1.19.1",
+    "nbconvert>=7.17.0",
+    "pandas>=2.2.3",
+    "pip>=26.0.1",
+    "pyarrow>=11.0.1",
+    "scikit-learn>=1.5.2",
+    "utstd>=0.1.8",
+    "vegafusion>=2.0.3",
+    "vl-convert-python>=1.9.0.post1",
+]
