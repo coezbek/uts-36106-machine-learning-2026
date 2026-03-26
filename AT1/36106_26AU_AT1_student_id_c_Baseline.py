@@ -109,7 +109,6 @@ model.fit(X_train, y_train)
 #
 
 # %%
-# <Student to fill this section and then remove this comment>
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 
 def mean_error(y_true, y_pred):
@@ -133,13 +132,14 @@ def no_overestimation(y_true, y_pred):
 
     return np.mean(y_true >= y_pred * 0.8)
 
+
 # %%
 # <Student to fill this section and then remove this comment>
 performance_metrics_explanations = """
+RMSE (root mean squared error) is used as the central performance metric, mandated in this project to ensure that our evaluation doesn't have issues with catastrophic outliers.
 
-Mean absolute error (MAE) describes the average deviation from prediction to true values. While not perfect, it is a intuitive metric which has the same unit as the target variable and is easy to conceptually understand.
-
-We, also add RMSE (root mean squared error) to ensure that our evaluation doesn't have issues with catastrophic outliers.
+We also use mean absolute error (MAE), which describes the average deviation from prediction to true values. While not perfect, it is a intuitive metric which 
+has the same unit as the target variable and is easy to conceptually understand.
 
 We, also add mean error, because for our business objective it is relevant that we aren't overestimate prices.
 
@@ -159,21 +159,21 @@ print_tile(size="h3", key='performance_metrics_explanations', value=performance_
 #
 
 # %%
-# <Student to fill this section and then remove this comment>
-
 y_val_pred = model.predict(X_val)
+
 mae = mean_absolute_error(y_val, y_val_pred)
 mean_err = mean_error(y_val, y_val_pred)
 rmse = root_mean_squared_error(y_val, y_val_pred)
 within_20pct_score = within_20pct(y_val, y_val_pred)
 no_overestimation_score = no_overestimation(y_val, y_val_pred)
+
+print(f"Validation RMSE: {rmse:.1f}")
 print(f"Validation MAE: {mae:.1f}")
 print(f"Validation Mean Error: {mean_err:.1f}")
-print(f"Validation RMSE: {rmse:.1f}")
 print(f"Fulfillment of business objective (within 20%): {within_20pct_score*100:.1f}%")
 print(f"Fulfillment of business objective (no overestimation): {no_overestimation_score*100:.1f}%")
 
-# Provide 10 examples of predictions and their corresponding true values in the validation set
+print("Ten example predictions vs true values:")
 comparison_df = pd.DataFrame({
     'True Values': y_val.values.flatten(),
     'Predicted Values': y_val_pred.flatten()
@@ -184,7 +184,8 @@ print(comparison_df.head(10))
 baseline_performance_explanations = """
 The baseline model which simply predicts based on the mean value of the training dataset's target variable, performs as expected. It vastly underestimates the true values.
 
-While this shows great performance to prevent overestimation, it is not what we want as a business as indicated by the very bad performance of 36.5% fulfillment of estimating resale price within 20%.
+While this shows great performance to prevent overestimation, it is not what we want
+as a business as indicated by the very bad performance of 36.5% fulfillment of estimating resale price within 20%.
 """
 
 # %%

@@ -60,11 +60,9 @@ print_tile(size="h1", key='student_id', value=student_id)
 
 # %% [markdown]
 # ### 0.a Install Additional Packages
-#
-# > If you are using additional packages, you need to install them here using the command: `! pip install <package_name>`
 
 # %%
-# <Student to fill this section and then remove this comment>
+# No additional packages used
 
 # %% [markdown]
 # ### 0.b Import Packages
@@ -77,6 +75,8 @@ import altair as alt
 # %%
 import random
 import numpy as np
+import altair as alt
+alt.data_transformers.enable("vegafusion")
 random.seed(42)
 np.random.seed(42)
 
@@ -125,7 +125,6 @@ categorical_cols = categorical_cols + ['city', 'state'] # Split location into ci
 categorical_cols = categorical_cols + ['seat_color'] # Split seat color from vehicle color
 
 # %%
-# <Student to fill this section and then remove this comment>
 feature_selection_1_insights = """
 As the first approach I used domain knowledge to separate features into numerical, categorical, ordinal and other columns based on my expectation what relevance the data would have.
 
@@ -153,7 +152,6 @@ categorical_cols_with_clear_correlation_to_price = ['vehicle_brand', 'model_name
 ordinal_cols_with_correlation_to_price = []
 
 # %%
-# <Student to fill this section>
 feature_selection_2_insights = """
 As the next approach, I performed visualization of all features against price for each dataset to gain an understanding which factors showed a (1) visual correlation
 with price and (2) had comparable distributions in the provided datasets.
@@ -197,9 +195,6 @@ print_tile(size="h3", key='feature_selection_2_insights', value=feature_selectio
 # As a last step, I checked if the selected features are also present and viable in the testing and validation set. I found that the seat color information was damaged in the testing dataset. I don't know if I can deal with that, so I removed the column.
 
 # %%
-# <Student to fill this section and then remove this comment>
-
-# %%
 numerical_cols_with_data_completness = numerical_cols_with_correlation_to_price
 
 categorical_cols_with_data_completeness = categorical_cols_with_clear_correlation_to_price.copy()
@@ -208,7 +203,6 @@ categorical_cols_with_data_completeness.remove('seat_color') # Seat color is dam
 ordinal_cols_with_correlation_to_price = []
 
 # %%
-# <Student to fill this section>
 feature_selection_n_insights = """
 As a last step, I checked if the selected features are also present and viable in the testing and validation set. 
 I found that the seat color information was damaged in the testing dataset. I don't know if I can deal with that, so I removed the column.
@@ -224,19 +218,42 @@ print_tile(size="h3", key='feature_selection_n_insights', value=feature_selectio
 # ### A.z Final Selection of Features
 
 # %%
-# <Student to fill this section and then remove this comment>
-
 features_list = numerical_cols_with_correlation_to_price + categorical_cols_with_data_completeness + ordinal_cols_with_correlation_to_price
+print("Selected features for training dataset:")
+for i, feature in enumerate(features_list):
+    if feature in numerical_cols_with_correlation_to_price:
+        print(f" {i+1:>2}. {feature:<20} (numerical)")
+    elif feature in categorical_cols_with_data_completeness:
+        print(f" {i+1:>2}. {feature:<20} (categorical)")
 
 # %%
-# <Student to fill this section and then remove this comment>
 feature_selection_explanations = """
 The final list of features have good correlation with price, make sense from a logical perspective and are present in all datasets.
+
+There is also no obvious correlation between these features.
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='feature_selection_explanations', value=feature_selection_explanations)
+
+# %% [markdown]
+# ---
+# ## B. Data Cleaning
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+# Create copy of datasets
+try:
+  training_df_clean = training_df[features_list].copy()
+  validation_df_clean = validation_df[features_list].copy()
+  testing_df_clean = testing_df[features_list].copy()
+except Exception as e:
+  print(e)
+
+
+# %% [markdown]
+# ### B.1 Fixing "All the data issues identified in the EDA section"
 
 # %%
 # Regex extractor with some basic validation
@@ -391,30 +408,19 @@ training_df = clean_data(training_df)
 validation_df = clean_data(validation_df)
 testing_df = clean_data(testing_df)
 
-# %% [markdown]
-# ---
-# ## B. Data Cleaning
+# We need to redo the feature selection, because we don't want to deconstruct our filter function again:
+training_df_clean = training_df[features_list].copy()
+validation_df_clean = validation_df[features_list].copy()
+testing_df_clean = testing_df[features_list].copy()
 
 # %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-# Create copy of datasets
-try:
-  training_df_clean = training_df[features_list].copy()
-  validation_df_clean = validation_df[features_list].copy()
-  testing_df_clean = testing_df[features_list].copy()
-except Exception as e:
-  print(e)
-
-# %% [markdown]
-# ### B.1 Fixing "\<describe_issue_here\>"
-
-# %%
-# <Student to fill this section and then remove this comment>
-
-# %%
-# <Student to fill this section and then remove this comment>
 data_cleaning_1_explanations = """
-Provide some explanations on why you believe it is important to fix this issue and its impacts
+We needed to fix these issues during EDA to make sense of the data all at, it wouldn't be helpful not to apply these now.
+
+The same thoughts apply as during EDA.
+
+Idea 1: We must clean NA values in all relevant columns so we can successfully coerce to numeric. This concerns in particular price and kilometers driven.
+This should only have positive impacts.
 """
 
 # %%
@@ -422,15 +428,15 @@ Provide some explanations on why you believe it is important to fix this issue a
 print_tile(size="h3", key='data_cleaning_1_explanations', value=data_cleaning_1_explanations)
 
 # %% [markdown]
-# ### B.2 Fixing "\<describe_issue_here\>"
+# ### B.2 Fixing "Engine Capacity"
 
 # %%
-# <Student to fill this section and then remove this comment>
-
-# %%
-# <Student to fill this section and then remove this comment>
 data_cleaning_2_explanations = """
-Provide some explanations on why you believe it is important to fix this issue and its impacts
+Engine capacity feature is encoded as a string together with the number of cylinders.
+We need to use regular expression to extract the actual engine capacity as a numeric value, so we can use it for training the model.
+
+Similar actions are needed for fuel type and drive type and state (from location).
+This should only have positive impacts, because it makes data actually usable.
 """
 
 # %%
@@ -438,38 +444,19 @@ Provide some explanations on why you believe it is important to fix this issue a
 print_tile(size="h3", key='data_cleaning_2_explanations', value=data_cleaning_2_explanations)
 
 # %% [markdown]
-# ### B.3 Fixing "\<describe_issue_here\>"
+# ### B.3 Fixing "Coercing numeric columns"
 
 # %%
-# <Student to fill this section and then remove this comment>
-
-# %%
-# <Student to fill this section and then remove this comment>
 data_cleaning_3_explanations = """
-Provide some explanations on why you believe it is important to fix this issue and its impacts
+The last thing our cleaning function is doing is actually converting the numerical columns into numeric data types.
+The original CSV was important mostly as string/object columns, because data was not properly formatted.
+
+This should only have positive impacts.
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='data_cleaning_3_explanations', value=data_cleaning_3_explanations)
-
-# %% [markdown]
-# ### B.n Fixing "\<describe_issue_here\>"
-#
-# > You can add more cells related to other issues in this section
-
-# %%
-# <Student to fill this section and then remove this comment>
-
-# %%
-# <Student to fill this section and then remove this comment>
-data_cleaning_n_explanations = """
-Provide some explanations on why you believe it is important to fix this issue and its impacts
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='data_cleaning_n_explanations', value=data_cleaning_n_explanations)
 
 # %% [markdown]
 # ---
@@ -504,10 +491,12 @@ testing_df_eng = testing_df_eng[testing_df_eng['age_at_sale'] <= 7]
 features_list.append('age_at_sale')
 features_list.remove('manufacturing_year') # Remove manufacturing year since age at sale is more relevant for our business objective and has better data quality in the testing dataset than manufacturing year
 
+
 # %%
-# <Student to fill this section and then remove this comment>
 feature_engineering_1_explanations = """
-I rescaled the manufacturing year feature into an age at sale feature and removed all cars older than 7 years because our business objective is to predict the price of cars after 3 years.
+I rescaled the manufacturing year feature into an age 
+at sale feature and removed all cars older than 7 years because
+our business objective is to predict the price of cars after 3 years.
 """
 
 # %%
@@ -523,9 +512,7 @@ print_tile(size="h3", key='feature_engineering_1_explanations', value=feature_en
 #
 
 # %%
-
 for col in categorical_cols_with_data_completeness:
-
     counts = training_df_eng[col].value_counts(normalize=True).cumsum()
     keep_categories = counts[counts <= 0.80].index
 
@@ -537,12 +524,10 @@ for col in categorical_cols_with_data_completeness:
         df[col] = df[col].where(df[col].isin(keep_categories), other='Other')
 
 # %%
-# <Student to fill this section and then remove this comment>
 feature_engineering_2_explanations = """
-For all categorical features we don't know if the testing and validation data set will contain other values, we must will put 20% of categories into an "other" category.
+For all categorical features we don't know if the testing and validation data set will contain other values, we will put the least prevalent 20% of the training categories into an "other" category.
 
 If we don't do this, and there are new car brands, car models, seat colors, the model won't know how to predict. We will use the smallest categories for this.
-
 """
 
 # %%
@@ -550,41 +535,18 @@ If we don't do this, and there are new car brands, car models, seat colors, the 
 print_tile(size="h3", key='feature_engineering_2_explanations', value=feature_engineering_2_explanations)
 
 # %% [markdown]
-# ### C.4 New Feature "\<put_name_here\>"
+# ### C.n Fixing "Fixing NAs in price"
 #
-#
 
 # %%
-# <Student to fill this section and then remove this comment>
-
-# %%
-# <Student to fill this section and then remove this comment>
-feature_engineering_3_explanations = """
-Provide some explanations on why you believe it is important to create this feature and its impacts
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_engineering_3_explanations', value=feature_engineering_3_explanations)
-
-# %% [markdown]
-# ### C.n Fixing "\<describe_issue_here\>"
-#
-# > You can add more cells related to new features in this section
-
-# %%
-# <Student to fill this section and then remove this comment>
-
 # We must drop all rows with missing target variable (price) in the datasets
 training_df_eng = training_df_eng.dropna(subset=['price'])
 validation_df_eng = validation_df_eng.dropna(subset=['price'])
 testing_df_eng = testing_df_eng.dropna(subset=['price'])
 
 # %%
-# <Student to fill this section and then remove this comment>
 feature_engineering_n_explanations = """
-Provide some explanations on why you believe it is important to create this feature and its impacts
-"""
+Without the target variable price, we can't train a model. So we must drop all rows with missing price values."""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -629,7 +591,6 @@ X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 print("New column names: ", X_train.columns.tolist())
 
 # %%
-# <Student to fill this section and then remove this comment>
 data_transformation_1_explanations = """
 Regression models cannot accept categorical features directly, we must turn them into numbers. We must not use label encoding because that would imply an order in the categories which doesn't exist. One-hot encoding is a common approach to encode categorical variables without implying any order.
 """
@@ -656,7 +617,6 @@ X_val[numeric_cols_to_scale] = scaler.transform(X_val[numeric_cols_to_scale])
 X_test[numeric_cols_to_scale] = scaler.transform(X_test[numeric_cols_to_scale])
 
 # %%
-# <Student to fill this section and then remove this comment>
 data_transformation_2_explanations = """
 Many linear machine larning models use distance based metrics and are sensitive to the scale of the features.
 We therefor must ensure that the features are scaled appropriately to ensure one feature isn't automatically deemed more important than 
@@ -670,38 +630,6 @@ Using this transformation should improve the ability of models to learn to utili
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='data_transformation_2_explanations', value=data_transformation_2_explanations)
-
-# %% [markdown]
-# ### D.3 Data Transformation <put_name_here>
-#
-
-# %%
-# <Student to fill this section and then remove this comment>
-data_transformation_3_explanations = """
-Provide some explanations on why you believe it is important to perform this data transformation and its impacts
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='data_transformation_3_explanations', value=data_transformation_3_explanations)
-
-# %% [markdown]
-# ### D.n Fixing "\<describe_issue_here\>"
-#
-# > You can add more cells related to data preparation in this section
-
-# %%
-# <Student to fill this section and then remove this comment>
-
-# %%
-# <Student to fill this section and then remove this comment>
-data_transformation_n_explanations = """
-Provide some explanations on why you believe it is important to perform this data transformation and its impacts
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='data_transformation_n_explanations', value=data_transformation_n_explanations)
 
 # %% [markdown]
 # ---

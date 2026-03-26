@@ -75,7 +75,14 @@ print_tile(size="h1", key='student_id', value=student_id)
 # DO NOT MODIFY THE CODE IN THIS CELL
 import pandas as pd
 import altair as alt
+
+# %%
+import random
+import numpy as np
+alt.data_transformers.enable("vegafusion")
 alt.renderers.enable('png')
+random.seed(42)
+np.random.seed(42)
 
 # %% [markdown]
 # ---
@@ -196,6 +203,7 @@ if len(numerical_cols) + len(ordinal_cols) + len(categorical_cols) + len(other_c
 if len(set(numerical_cols + ordinal_cols + categorical_cols + other_cols)) < len(training_df.columns):
   raise ValueError("Warning: Column splits are not mutually exclusive. Please check the column splits.")
 
+
 # %%
 # Inspect the columns which we would expect to be numerical but which aren't (mileage, price, fuel consumption):
 
@@ -217,6 +225,7 @@ def check_numerical_columns(df, cols):
   print("")
 
 check_numerical_columns(training_df, numerical_cols)
+
 
 # %% [markdown]
 # One core issue is that missing values are encoded as empty or '-' strings, which we need to handle.
@@ -506,6 +515,7 @@ check_categorical_columns(validation_df, categorical_cols)
 check_categorical_columns(validation_df, ordinal_cols)
 
 validation_df.describe(include='all').T
+
 
 # %%
 # Check if column names and types match between training and validation set:
@@ -1021,6 +1031,7 @@ def analyze_col(col):
         display(plot_discrete_vs_target(filtered_plot_df, col, TARGET_VARIABLE, training_df_cleaned, is_ordinal=True))
     else:
         print(f"Column '{col}' is not categorized as numerical, categorical, or ordinal.")
+
 
 # %%
 
