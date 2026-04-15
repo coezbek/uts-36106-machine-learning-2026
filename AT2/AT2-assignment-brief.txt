@@ -1,0 +1,338 @@
+
+Skip to content
+Dashboard
+Christopher Oezbek
+Account
+Dashboard
+Courses
+Groups
+Calendar
+7 unread messages.7
+Inbox
+History
+Search
+University of Technology Sydney
+My Media
+Help
+36106 Machine Learning Algorithms and Applications - Autumn 2026AssignmentsAT2 - Classification Models
+Autumn 2026 (City campus)
+Home
+Subject Information
+Reading List
+Announcements
+Modules
+Assignments
+Discussions
+People
+Grades
+Student Feedback Survey
+Search
+Assignment Extensions
+Qwickly Attendance
+AT2 - Classification Models
+Due 23 Apr by 23:59 Points 100 Submitting a file upload File types pdf, doc, docx, zip, ipynb, and py Attempts 0 Allowed attempts 2 Available after 27 Mar at 17:30
+Main-vitamins.jpg
+
+The Brief: 
+In this assignment, we will be working on a multi-class classification problem. You will have to build a model that can predict disease diagnosis due to vitamin deficiency for patient based on their personal information and conditions. The results of your model will be used for offering personalised vitamin intake plan to patients.
+
+Assignment:
+You will have to design and run your own experiments for this project. You will have to recommend which performance metrics are good fit for this business goal. You can use any algorithm of your choice (only the ones that are available in the Sklearn package) and tune any hyperparameters.
+
+You need to perform (and submit) at least 4 different experiments. You can do more if you wish.
+
+This assignment requires you to run multiple notebooks with the following instructions:
+
+EDA Notebook:
+Define the business use case and users for your models. 
+Perform exploratory data analysis on the dataset. 
+Preparation Notebook:
+Apply data transformation, data cleansing and feature engineering required for training ML models
+Pick any number of numerical and/or categorical features of your choice from the dataset
+Baseline Notebook:
+Assess the performance of a baseline model using appropriate metrics
+Experiment 1 Notebook: 
+Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
+Train a ML models with hyperperparameter tuning
+Make recommendations for next the experiment
+Experiment 2 Notebook: 
+Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
+Train a ML models with hyperperparameter tuning
+Make recommendations for next the experiment
+Experiment 3 Notebook: 
+Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
+Train a ML models with hyperperparameter tuning
+Make recommendations for next the experiment
+Experiment 4 Notebook: 
+Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
+Train a ML models with hyperperparameter tuning
+Make recommendations for next the experiment
+You will need to fill out each notebook with your Python code but also provide detailed explanations and relevant insights in the required cells. Each section that requires your input has been marked with the tag  <Student to fill this section>. Do not forget to comment your code for readability purposes.
+
+You will use the following Notebook templates: 
+
+36106-AT2-student_id-a-EDA.ipynbDownload 36106-AT2-student_id-a-EDA.ipynb
+
+36106-AT2-student_id-b-Preparation.ipynbDownload 36106-AT2-student_id-b-Preparation.ipynb
+
+36106-AT2-student_id-c-Baseline.ipynbDownload 36106-AT2-student_id-c-Baseline.ipynb
+
+36106-AT2-student_id-d-experiment-1.ipynbDownload 36106-AT2-student_id-d-experiment-1.ipynb
+
+36106-AT2-student_id-e-experiment-2.ipynbDownload 36106-AT2-student_id-e-experiment-2.ipynb
+
+36106-AT2-student_id-f-experiment-3.ipynbDownload 36106-AT2-student_id-f-experiment-3.ipynb
+
+36106-AT2-student_id-g-experiment-4.ipynbDownload 36106-AT2-student_id-g-experiment-4.ipynb
+
+Some code has already been implemented in the notebooks. You should not modify them and should use the defined variables as-is.
+
+Note: You need to save all datasets in the sub-folder from where your notebooks are: 36106/assignment/AT2/data
+
+26AU-AT2-Folder_Structure.png
+
+At the end of the experimentation phase (i.e. after completing all experiments), you will write a final report presenting the business use case that will benefit from your machine learning model predictions, the dataset used for training, the approaches you took during your experimentation phase, best results achieved, analysis on correct and incorrect predictions, business impacts and ethical consideration of your model and final recommendation. The report should not exceed 3500 words. You will use the following project report template:
+
+36106-AT2-student_id-z-report.docxDownload 36106-AT2-student_id-z-report.docx
+
+Use the following naming convention for:
+
+Type
+
+Template Filename
+
+Example of Naming
+
+Notebook (.ipynb)
+
+36106-26AU-AT2-<student_id>-experiment-number.ipynb
+
+36106-26AU-AT2-12345678-experiment-1.ipynb
+
+Notebook (.pdf)
+
+36106-26AU-AT2-<student_id>-experiment-number.pdf
+
+36106-26AU-AT2-12345678-experiment-1.pdf
+
+Report
+
+36106-26AU-AT2-<student_id>-project_report.docx
+
+36106-26AU-AT2-12345678-experiment-1.docx
+
+Submission Requirements: 
+You will need to submit the following files on Canvas:
+
+7 Jupyter notebooks as .ipynb files
+7 Jupyter notebooks as .pdf files
+1 final report and submit it on Canvas as .docx (or .doc) file (.pdf is NOT ALLOWED)
+1 .zip file containing all your files
+In total you should submit 16  files on Canvas:
+
+Type
+
+Template Filename
+
+Notebook (.ipynb)
+
+36106-AT2-<student_id>-a-EDA.ipynb
+
+36106-AT2-<student_id>-b-Preparation.ipynb
+
+36106-AT2-<student_id>-c-Baseline.ipynb
+
+36106-AT2-<student_id>-d-experiment-1.ipynb
+
+36106-AT2-<student_id>-e-experiment-2.ipynb
+
+36106-AT2-<student_id>-f-experiment-3.ipynb
+
+36106-AT2-<student_id>-g-experiment-4.ipynb
+
+Notebook (.pdf)
+
+36106-AT2-<student_id>-a-EDA.pdf
+
+36106-AT2-<student_id>-b-Preparation.pdf
+
+36106-AT2-<student_id>-c-Baseline.pdf
+
+36106-AT2-<student_id>-d-experiment-1.pdf
+
+36106-AT2-<student_id>-e-experiment-2.pdf
+
+36106-AT2-<student_id>-f-experiment-3.pdf
+
+36106-AT2-<student_id>-g-experiment-4.pdf
+
+Report
+
+36106-AT2-<student_id>-z-report.docx
+
+Zip
+
+36106-AT2-<student_id>-artefacts.zip
+
+ 
+
+All assignments need to be submitted before the due date on Canvas. Penalties will be applied for late submission.
+
+Dataset:
+DataDownload Data
+
+ 
+
+Data Dictionary:
+Column	Description
+customer_id	Represents a unique identification of a person
+patient_id	Represents a unique identification of a patient
+gender	Represents the gender of a person
+age	Represents the age of a person
+birth_country	Represents the counbtry of birth of a person
+full_name	Represents the name of a person
+address	Represents the address details of a person
+address_number	Represents the building number of a person's address
+street_name	Represents the street name of a person's address
+street_suffix	Represents the street suffix of a person's address
+city	Represents the city of a person's address
+postcode	Represents the postcode of a person's address
+state	Represents the state of a person's address
+email	Represents the email of a person
+phone	Represents the phone number of a person
+bmi	Body Mass Index (15-45)
+smoking_status	Smoking habit of a person
+alcohol_consumption	Alcohol consumption of a person
+exercise_level	Level of exercise of a person
+diet_type	Type of diet of a person
+sun_exposure_type	Sun exposure
+income_band	Income band of a person
+latitude_band	Latitude band of address
+vitamin_a_intake	Vitamin A intake (percentage of Recommended Dietary Allowance)
+vitamin_c_intake	Vitamin C intake (percentage of Recommended Dietary Allowance
+vitamin_d_intake	Vitamin D intake (percentage of Recommended Dietary Allowance
+vitamin_e_intake	Vitamin e intake (percentage of Recommended Dietary Allowance)
+vitamin_b12_intake	Vitamin b12 intake (percentage of Recommended Dietary Allowance)
+folate_intake	folate intake (percentage of Recommended Dietary Allowance)
+calcium_intake	calcium intake (percentage of Recommended Dietary Allowance)
+iron_intake	iron intake (percentage of Recommended Dietary Allowance)
+hemoglobin_levels	Hemoglobin levels (8-18 g/dL)
+serum_vitamin_d	Serum vitamin D (5-80 ng/mL)
+serum_vitamin_b12	Serum B12 (100-1200 pg/mL)
+serum_folate	Serum folate (2-25 ng/mL)
+symptoms_count	Total number of symptoms
+symptoms_list	Semicolon-separated symptom list
+has_night_blindness	Vision problems in low light
+has_fatigue	Chronic tiredness
+has_bleeding_gums	Gum inflammation/bleeding
+has_bone_pain	Skeletal discomfort
+has_muscle_weakness	Reduced muscle strength
+has_numbness_tingling	Peripheral neuropathy
+has_memory_problems	Cognitive issues
+has_pale_skin	Pallor (anemia indicator)
+disease_diagnosis	Primary disease classification
+Rubric
+36106-AT2
+36106-AT2
+Criteria	Ratings	Pts
+This criterion is linked to a learning outcome1. Quality, relevance and cleanliness of code and visualisation
+Marked individually
+20 to >17.0 Pts
+HD
+🏆 Completed between 90-100% of the requirements 🏆 Code is efficient, easy to understand, and maintain 🏆 Clearly and effectively documented code 🏆 Code executes without errors
+17 to >15.0 Pts
+D
+✅ Completed between 80-90% of the requirements ✅ The code is fairly efficient without sacrificing readability and understanding ✅ Clearly documented code ✅ Code executes without errors
+15 to >13.0 Pts
+C
+🆗 Completed between 65-80% of the requirements 🆗 A logical solution that is relatively easy to follow but it is not the most efficient 🆗 Basic code documentation has been completed 🆗 Code executes with minor errors
+13 to >10.0 Pts
+P
+⚠️ Completed between 50-65% of the requirements ⚠️ A difficult to understand and inefficient solution ⚠️ Very limited code documentation included ⚠️ Code executes with non-critical errors
+10 to >0 Pts
+F
+❌ Completed less than 50% of the requirements ❌ Solution is not relevant or missing ❌ No code documentation included ❌ Code executes with critical errors
+20 pts
+This criterion is linked to a learning outcome2. Pertinence and quality of scientific experimentation and analytic investigation
+Marked individually
+20 to >17.0 Pts
+HD
+🏆 Business problem is narrowly focused and suggests how the answer will be investigated 🏆 Hypotheses are testable and accurately stated in acceptable format 🏆 Data analysis shows excellent understanding and identification of data anomalies and main characteristics of the data 🏆 Uses correct and complete quantitative and/or qualitative analysis to make relevant and correct decisions 🏆 Many aspects of evaluation are discussed and a clear conclusion is drawn, with direct reference to the purpose of the experiment
+17 to >15.0 Pts
+D
+✅ Business problem is answerable but not narrowly focused ✅ Hypotheses are testable and clearly stated in acceptable format ✅ Data analysis shows a good understanding and identification of main data anomalies and main characteristics of the data ✅ Quantitative and/or qualitative analysis is given to support a relevant decision, but it is either only partially correct or partially complete ✅ A clear conclusion is drawn from the work reported and a defended proposal for further investigation is proposed, with clear links to both the work reported and the domain of application.
+15 to >13.0 Pts
+C
+🆗 Business problem is too broad and not narrowly focused 🆗 Hypotheses are too broad and not easily testable 🆗 Data analysis shows some understanding and identification of data anomalies and characteristics of the data 🆗 Reasonable decision is made but quantitative and/or qualitative analysis is lacking details 🆗 A rounded, balanced summary of the work is presented with a justified proposal given
+13 to >10.0 Pts
+P
+⚠️ Business problem is vague, and not narrowly focused complete; minor errors/omissions ⚠️ Hypotheses are generic and not specific ⚠️ Data analysis shows limited understanding and identification of data some anomalies and some characteristics of the data ⚠️ An incorrect quantitative and/or qualitative analysis or major error is given to support a decision. ⚠️ A summary of the work is presented and a proposal made
+10 to >0 Pts
+F
+❌ Business problem is not relevant and not practically investigated ❌ Hypothesis is poorly stated, missing or not relevant ❌ No attempt to perform data analysis or not relevant ❌ Either no reasonable decision is made or, if present, is not based on quantitative and/or qualitative analysis ❌ Answer does not demonstrate adequate engagement with the problem nor a qualitative understanding of the work reported
+20 pts
+This criterion is linked to a learning outcome3. Depth of discussion of ethics/privacy issues (including matters related to Indigenous people ), value, benefits, risks and recommendation for business stakeholders and final users
+Marked individually
+15 to >12.0 Pts
+HD
+🏆 Critical affected parties (both direct and indirect) are identified 🏆 Solution and ethical analysis is logical and clearly presented at a level that reflects extensive reflection and insight. 🏆 Key recommendations to achieve business objectives with strong justifications and proper references. Good relevance between your analysis and the organisational strategies
+12 to >11.0 Pts
+D
+✅ Critical directly affected parties are identified ✅ Solution and ethical analysis is logical and clearly presented. ✅ Key recommendations to achieve business objectives with clear justifications and references
+11 to >9.0 Pts
+C
+🆗 Most critical affected parties (both direct and indirect) are identified. 🆗 Solution and ethical analysis is logical and clear. The analysis may be superficial at some level. 🆗 Good attempt in making business recommendations, though the justifications may be a bit weak
+9 to >7.0 Pts
+P
+⚠️ Most critical directly affected parties are identified. ⚠️ Solution and ethical analysis is too generic and not specific enough ⚠️ Attempt in making business recommendations, though the justifications are vague or not relevant
+7 to >0 Pts
+F
+❌ Affected parties are not identified completely. Major players critical to analysis are not identified. ❌ Analysis was not carried out sufficiently and is fundamentally flawed. Solution may be trivial or illogical. ❌ Limited or vague business recommendations on the topics
+15 pts
+This criterion is linked to a learning outcome4. Strength of justification and explanation of models selected, data transformation performed, hyperparameters selected and accuracy of results with evidence supporting claims
+Marked individually
+25 to >21.0 Pts
+HD
+🏆 Excellent problem/opportunity statement. Clear, realistic andeasy-to-understand set of well-consistent project goals. 🏆 Thorough description of data analysis that demonstrates good understanding of sources of error and reproducibility 🏆 Description of data preparation methods/approaches is clear, accurate, detailed enough and demonstrates good understanding of ML theory and/or practice 🏆 The ML approach, relevance and justification are clearly formulated and well-substantiated using academic or external literature 🏆 Describe the performance of the models with proper analysis and explanation for any variations in performance
+21 to >18.0 Pts
+D
+✅ Good problem/opportunity statement. Clear and reasonable set of projectgoals, with good consistency ✅ Substantial description of data analysis that demonstrates exploratory analysis ✅ Description of data preparation methods/approaches is clear, accurate, and detailed enough to reproduce the work ✅ The ML approach, relevance and justification are well-connected using some grounding in academic or external literature ✅ Describe the performance of the models with reasonable analysis and explanation for any variations in performance
+18 to >16.0 Pts
+C
+🆗 Include problem/opportunity statement. Reasonable set of consistentproject goals 🆗 Adequate description of data analysis that demonstrates some exploratory analysis 🆗 Description of data preparation methods/approaches is clear but some details are missing for reproducibility of work 🆗 The ML approach, relevance and justification are broadly described. Limited academic or external literature used to substantiate arguments. 🆗 Describe the performance of the models with partial analysis, but the explanation for any variations in performance may be clearer
+16 to >12.0 Pts
+P
+⚠️ Shows reasonable attempt to a problem/opportunity statement, Small,incomplete and set of goals with poor consistency ⚠️ Partial description of data analysis ⚠️ Not detailed and/or accurate depiction of data preparation methods ⚠️ The ML approach, relevance and justification are unclear. Limited academic or external literature used to substantiate arguments. ⚠️ Describe the performance of the models with some analysis, but the explanation for any variations in performance may be insufficient
+12 to >0 Pts
+F
+❌ No attempt to state problem/opportunity or not relevant ❌ Missing description of data analysis ❌ Demonstrates no clear focus or development of data preparation methods ❌ Missing elements of the ML approach, relevance and justification ❌ No description or inadequate description of the performance of the models and the explanation for any variations in performance may be absent or inadequate.
+25 pts
+This criterion is linked to a learning outcome5. Clarity and quality of written report, data visualisation and appropriateness of communication style to audience
+Marked individually
+20 to >17.0 Pts
+HD
+🏆 Report is well-written and presented professionally, appropriate use of formality items, professional use of references 🏆 Information and ideas are presented in a logical sequence which flows naturally and is engaging to the audience 🏆 Accurate observation table, data table, and graph are present. The data graph is properly set up and is supported by the data in the chart 🏆 Interpretation of data displays contains all critical elements and relevant details, and contains no irrelevant data
+17 to >15.0 Pts
+D
+✅ Well-written report that could be more concise or less error-prone ✅ Information and ideas are presented in a logical sequence which is followed by the reader with little or no difficulty ✅ Observation table or data table needs to be properly labeled to make sense of the data and /or graph needs to be properly labeled to make better sense of the results ✅ Interpretation of data displays contains some critical elements and some relevant details, and additional irrelevant information may be included
+15 to >13.0 Pts
+C
+🆗 Most aspects are covered with good efforts, though minor mistakes or typos may exist 🆗 Information and ideas are presented in an order that the audience can follow with minimum difficulty 🆗 Data missing from the observation table, data table, and or graph 🆗 Interpretation of data displays contains few critical elements and few relevant details
+13 to >10.0 Pts
+P
+⚠️ Reasonably-written report with grammar, mechanics, or structural issues ⚠️ Information and ideas are presented in an order that the audience can follow with minimum difficulty but lacks relevance or details ⚠️ Includes appropriate but not accurate displays of the data ⚠️ Interpretation of data displays contains few critical elements and few relevant details, and includes irrelevant information
+10 to >0 Pts
+F
+❌ Poorly presented, many typos, missing key sections, poor use of formality items, badly structured report ❌ Information and ideas are poorly sequenced (the author jumps around). The audience has difficulty following the thread of thought ❌ Does not include appropriate displays of the data ❌ Interpretation of data is absent or blatantly incorrect
+20 pts
+ This criterion is linked to a learning outcomeAcademic Language Level (Does not count toward final grade)
+This outcome assesses your Academic Language Level. If you receive a Level 1 - Unsatisfactory or Level 2 - Needs Developing, make use of UTS HELPS (UTS Academic writing centre) to improve your academic language.
+threshold: 2.0 pts
+3 Pts
+Satisfactory - The writing is well expressed; it is comprehensible and coherent throughout. There are very few grammatical errors and vocabulary is appropriate to the context. The sentences and paragraphs have a logical flow and are clearly linked.
+2 Pts
+Needs Developing - The writing is generally comprehensible. There may be errors in grammar and vocabulary but they do not affect clarity. Sentences and paragraphs are mostly well structured. Refer to https://www.uts.edu.au/current-students/support/helps
+1 Pts
+Unsatisfactory - The writing requires effort and concentration to understand. There are some serious errors in grammar and vocabulary that affect clarity of communication. Sentences are incomplete or poorly structured. Refer to https://www.uts.edu.au/current-students/support/helpsMastery
+--
+Total points: 100
