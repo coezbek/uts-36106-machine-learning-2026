@@ -7,6 +7,10 @@
 #       format_name: percent
 #       format_version: '1.3'
 #       jupytext_version: 1.19.1
+#   kernelspec:
+#     display_name: .venv
+#     language: python
+#     name: python3
 # ---
 
 # %% [markdown]
@@ -20,7 +24,7 @@
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
-# !pip install -q utstd
+# !python -m pip -q install utstd
 
 from utstd.folders import *
 from utstd.ipyrenders import *
@@ -29,7 +33,12 @@ at = AtFolder(
     course_code=36106,
     assignment="AT2",
 )
-at.run()
+# On Google Colab at.run() works, locally it doesn't:
+import sys
+if 'google.colab' in sys.modules:
+    at.run()
+else:
+    at.folder_path = Path.cwd() / at.folder_dir
 
 import warnings
 warnings.simplefilter(action='ignore')
@@ -40,9 +49,9 @@ warnings.simplefilter(action='ignore')
 #
 
 # %%
-# <Student to fill this section and then remove this comment>
-student_name = ""
-student_id = ""
+# My student name and ID (for grading purposes)
+student_name = "Christopher Özbek"
+student_id = "26239780"
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -64,6 +73,10 @@ print_tile(size="h1", key='student_id', value=student_id)
 # %%
 # <Student to fill this section and then remove this comment>
 
+# Used for disease summaries:
+# !python -m pip -q install wikipedia 
+
+
 # %% [markdown]
 # ### 0.b Import Packages
 
@@ -73,14 +86,31 @@ import pandas as pd
 import altair as alt
 
 # %% [markdown]
+# My additional imports and package setup for the assignment:
+
+# %%
+import random
+import numpy as np
+from IPython.display import display
+
+# Reproducible random number generation:
+random.seed(42)
+np.random.seed(42)
+
+alt.data_transformers.enable("vegafusion") # Allow large datasets in Altair
+alt.renderers.enable('png') # Render output to PNG format
+
+import wikipedia
+
+# %% [markdown]
 # ---
 # ## A. Project Description
 #
 
 # %%
 # <Student to fill this section and then remove this comment>
-
 business_objective = """
+For this assignment, we will assume the business objective of 
 Explain clearly what is the goal of this project for the business. How will the results be used? What will be the impact of accurate or incorrect results?
 """
 
@@ -100,27 +130,218 @@ except Exception as e:
   print(e)
 
 # %% [markdown]
+# How many rows and columns are in the dataset?
+
+# %%
+# Review the shape of the dataset (number of rows and columns):
+print(f"Dataset shape:")
+print(f"  Rows:    {df.shape[0]:>5}")
+print(f"  Columns: {df.shape[1]:>5}")
+
+# %% [markdown]
+# How did Pandas interpret the data? Are there any issues with the data types?
+
+# %%
+# Use df.info() to get a first overview of the dataset and how Pandas interpreted the data
+df.info()
+
+# %% [markdown]
+# First 5 rows of the dataset:
+
+# %%
+# Print the 5 first rows of the dataset to get a quick overview of the data:
+df.head(5)
+
+# %% [markdown]
+# Review all columns and their data types:
+
+# %%
+# Use my own function to get summary statistics for all columns, including categorical ones
+# df.describe(include="all").T # Transpose for better readability
+
+for col in df.columns:
+  na_values = df[col].isna().sum()
+  
+  if df[col].dtype == "object":
+    unique_values = df[col].dropna().unique()
+
+    # Print unique value counts for categorical columns, but only if there are not too many unique values to avoid overwhelming output:
+    if len(unique_values) <= 20:
+      value_counts = df[col].value_counts(dropna=False)
+      print(f"{f"'{col}'":>25} is {f"categorical":>12} with {len(unique_values)} unique values: {", ".join([f"{k}: {v}" for k, v in value_counts.to_dict().items()])}")
+    else:
+      # Print top 10 most common values for columns with many unique values:
+      value_counts = df[col].value_counts(dropna=False).sort_values(ascending=False).head(10)
+      print(f"{f"'{col}'":>25} is {f"categorical":>12} with {len(unique_values)} unique values. Top 10 most common values: {", ".join([f"{k}: {v}" for k, v in value_counts.to_dict().items()])}")
+
+  elif df[col].dtype in ["int64", "float64"]:
+    print(f"{f"'{col}'":>25} is {f"numerical":>12} with range {df[col].min():.1f} to {df[col].max():.1f} - Avg: {df[col].mean():.2f}, Std: {df[col].std():.2f}, Median: {df[col].median():.2f}, 25% Quartile: {df[col].quantile(0.25):.2f}, 75% Quartile: {df[col].quantile(0.75):.2f}")
+
+
+
+# %%
+# Personal columns likely have no predictive value and may raise ethical and privacy concerns. They should be excluded from analysis.
+personal_info_columns = [
+    "customer_id",
+    "patient_id",
+    "full_name",
+    "address",
+    "address_number",
+    "street_name",
+    "street_suffix",
+    "postcode",
+    "city",
+    "state",
+    "email",
+    "phone",
+]
+
+symptom_columns = [
+    "has_night_blindness",
+    "has_fatigue",
+    "has_bleeding_gums",
+    "has_bone_pain",
+    "has_muscle_weakness",
+    "Peripheral neuropathy",
+    "has_memory_problems",
+    "has_pale_skin",
+    "symptoms_count",
+]
+
+numeric_feature_candidates = [
+    "age",
+    "bmi",
+    "vitamin_a_intake",
+    "vitamin_c_intake",
+    "vitamin_d_intake",
+    "vitamin_e_intake",
+    "vitamin_b12_intake",
+    "folate_intake",
+    "calcium_intake",
+    "iron_intake",
+    "hemoglobin_levels",
+    "serum_vitamin_d",
+    "serum_vitamin_b12",
+    "serum_folate",
+]
+
+categorical_feature_candidates = [
+    "gender",
+    "birth_country",
+    "smoking_status",
+    "alcohol_consumption",
+    "exercise_level",
+    "diet_type",
+    "sun_exposure_type",
+    "income_band",
+    "latitude_band",
+]
+
+# Sanity check to ensure we have categorized all columns:
+all_categorized_columns = set(personal_info_columns + symptom_columns + numeric_feature_candidates + categorical_feature_candidates + ['disease_diagnosis'])
+uncategorized_columns = set(df.columns) - all_categorized_columns
+if len(uncategorized_columns) > 0:
+    print(f"Warning: The following columns were not categorized: {', '.join(uncategorized_columns)}")
+else:
+    print("All columns have been categorized:")
+    print(f"  Personal info columns: {len(personal_info_columns)}")
+    print(f"  Symptom columns: {len(symptom_columns)}")
+    print(f"  Numeric feature candidates: {len(numeric_feature_candidates)}")
+    print(f"  Categorical feature candidates: {len(categorical_feature_candidates)}")
+    
+
+# %% [markdown]
+# Let's group all features by their data types and purpose:
+
+# %% [markdown]
 # ---
 # ## C. Feature Understanding (Local Interpretation)
 
 # %% [markdown]
 # ### C.1 Explore Target Variable
 #
-# > Save the name of column used as the target variable and call it `target_name`
+# Save the name of column used as the target variable and call it `target_name`
 #
-# > You can add more cells in this section
 
 # %%
-# <Student to fill this section and then remove this comment>
+# Based on the AT2 brief, the target column is the disease diagnosis label.
+target_name = "disease_diagnosis"
 
-target_name = ''
+# Are there any missing values in the target column?
+missing_values_count = df[target_name].isna().sum()
+print(f"Missing values in target column '{target_name}': {missing_values_count}")
+
+# Count occurrences of each class in the target column and calculate their share of the total dataset:
+target_summary = (
+    df[target_name]
+    .value_counts(dropna=False)
+    .rename_axis(target_name)
+    .reset_index(name="count")
+)
+target_summary["share"] = target_summary["count"] / target_summary["count"].sum()
+target_summary["share"] = target_summary["share"].round(3).mul(100).astype(str) + "%"
+display(target_summary)
+
+# Plot for visualizing the distribution of the target variable:
+target_chart = (
+    alt.Chart(target_summary)
+    .mark_bar()
+    .encode(
+        x=alt.X(f"{target_name}:N", sort="-y", title="Disease diagnosis"),
+        y=alt.Y("count:Q", title="Patients"),
+        tooltip=[
+            alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+            alt.Tooltip("count:Q", title="Count"),
+            alt.Tooltip("share:Q", title="Share", format=".1%"),
+        ],
+    )
+    .properties(width=650, height=320, title="Target class distribution")
+)
+display(target_chart)
+
+# %% [markdown]
+# Get the definitions of these diseases from Wikipedia:
 
 # %%
+from wikipedia.exceptions import DisambiguationError, PageError
+import textwrap
+
+wiki_map = {
+    "Rickets_Osteomalacia": "Rickets"
+}
+
+for disease in df[target_name].dropna().unique():
+    query = wiki_map.get(disease, disease).replace("_", " ")
+
+    print(f"Definition of {disease}:")
+    try:
+        summary = wikipedia.summary(query, sentences=7, auto_suggest=False)
+        print(textwrap.fill(summary, width=140))
+    except DisambiguationError as e:
+        print(f"Disambiguation: {e.options[:5]}")
+    except PageError:
+        print(f"No Wikipedia page found for '{query}'.")
+    except Exception as e:
+        print(f"Error retrieving definition: {e}")
+    print()
 
 # %%
-# <Student to fill this section and then remove this comment>
 target_insights = """
-provide a detailed analysis on the target variable, its distribution, limitations, issues, ...
+- There are 5 classes in the target variable: Healthy and 4 disease classes (Anemia, Rickets Osteomalacia, Night Blindness and Scurvy).
+- The dataset is fully labeled, with no missing values in the target variable.
+- The target variable is imbalanced, with the classes Healthy, Anemia and Osteomalacia having between 36% and 25% each and Night Blindness and Scurvy having only 4.6% and 3.0% respectively.
+- We thus have two rare classes (Night Blindness and Scurvy), which together make up only about 7.6% of the dataset. This needs particular care during metric/model evaluation to prevent chosing metrics which
+  do not consider the rare diseases sufficiently. For example, accuracy may reach over 90% and still misclassify all cases of the two rare diseases. 
+  When designing our target metrics we thus must therefore also consider other metrics such as recall or F1-score.
+- Classes are encoded mutually exclusively in the dataset, even though in reality a patient could potentially have multiple diseases at the same time. There is no way for us to know
+  which disease was encoded for cases where patients were suffering from multiple diseases.
+
+Looking up the definitions of the diseases on Wikipedia be find the following associations:
+
+- Rickets Osteomalacia is associated with Vitamin D deficiency.
+- Anemia is associated with Iron deficiency.
+- Scurvy is associated with Vitamin C deficiency.
+- Night Blindness is associated with Vitamin A deficiency.
 """
 
 # %%
@@ -133,14 +354,60 @@ print_tile(size="h3", key='target_insights', value=target_insights)
 # > You can add more cells in this section
 
 # %%
-# <Student to fill this section and then remove this comment>
+feature_1_name = "bmi"
+
+
+def analyse_feature(df, feature_name, target_name):
+
+
+    print(f"--- {feature_name} ---")
+    display(df[[feature_name, target_name]].head())
+
+    if pd.api.types.is_numeric_dtype(df[feature_name]):
+        display(df.groupby(target_name)[feature_name].describe().round(2))
+
+        chart = (
+            alt.Chart(df.dropna(subset=[feature_name, target_name]))
+            .mark_boxplot(extent=1.5)
+            .encode(
+                x=alt.X(f"{target_name}:N", sort="-y", title="Disease diagnosis"),
+                y=alt.Y(f"{feature_name}:Q", title=feature_name),
+                color=alt.Color(f"{target_name}:N", legend=None),
+                tooltip=[target_name, feature_name],
+            )
+            .properties(width=650, height=320, title=f"{feature_name} by diagnosis")
+        )
+    else:
+        summary = (
+            df[[feature_name, target_name]]
+            .fillna({feature_name: "Missing"})
+            .groupby([feature_name, target_name])
+            .size()
+            .reset_index(name="count")
+        )
+        display(summary.sort_values("count", ascending=False).head(20))
+
+        chart = (
+            alt.Chart(summary)
+            .mark_bar()
+            .encode(
+                x=alt.X(f"{feature_name}:N", sort="-y", title=feature_name, axis=alt.Axis(labelAngle=-35)),
+                y=alt.Y("count:Q", title="Patients"),
+                color=alt.Color(f"{target_name}:N", title="Diagnosis"),
+                tooltip=[feature_name, target_name, "count"],
+            )
+            .properties(width=650, height=320, title=f"{feature_name} by diagnosis")
+        )
+
+    display(chart)
+
+
+analyse_feature(df, feature_1_name, target_name)
 
 # %%
-
-# %%
-# <Student to fill this section and then remove this comment>
 feature_1_insights = """
-provide a detailed analysis on the selected feature, its distribution, limitations, issues, ...
+Focus on whether BMI distribution differs by diagnosis class, whether there are outliers,
+and whether the relationship looks clinically plausible or confounded.
 """
 
 # %%
@@ -153,15 +420,14 @@ print_tile(size="h3", key='feature_1_insights', value=feature_1_insights)
 # > You can add more cells in this section
 
 # %%
-# <Student to fill this section and then remove this comment>
+feature_2_name = "sun_exposure_type"
+analyse_feature(df, feature_2_name, target_name)
 
 # %%
-
-# %%
-# <Student to fill this section and then remove this comment>
 
 feature_2_insights = """
-provide a detailed analysis on the selected feature, its distribution, limitations, issues, ...
+Focus on class balance within each exposure group, sparse categories, and whether this
+feature could help distinguish vitamin-D-related diagnoses.
 """
 
 # %%
@@ -174,20 +440,19 @@ print_tile(size="h3", key='feature_2_insights', value=feature_2_insights)
 # > You can add more cells in this section
 
 # %%
-# <Student to fill this section and then remove this comment>
+feature_3_name = "symptoms_count"
+analyse_feature(df, feature_3_name, target_name)
 
 # %%
-
-# %%
-# <Student to fill this section and then remove this comment>
 
 feature_3_insights = """
-provide a detailed analysis on the selected feature, its distribution, limitations, issues, ...
+Focus on whether symptom burden separates classes, whether the variable is skewed,
+and whether it may overlap with the binary symptom flags.
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_3_insights', value=feature_n_insights)
+print_tile(size="h3", key='feature_3_insights', value=feature_3_insights)
 
 # %% [markdown]
 # ### C.n Explore Feature of Interest `\<put feature name here\>`
@@ -195,15 +460,24 @@ print_tile(size="h3", key='feature_3_insights', value=feature_n_insights)
 # > You can add more cells related to other feeatures in this section
 
 # %%
-# <Student to fill this section and then remove this comment>
+other_features_of_interest = [
+    feature
+    for feature in (
+        numeric_feature_candidates
+        + categorical_feature_candidates
+        + binary_symptom_columns
+    )
+    if feature in df.columns and feature not in {feature_1_name, feature_2_name, feature_3_name}
+]
+
+pd.Series(other_features_of_interest, name="other_features_of_interest")
 
 # %%
-
-# %%
-# <Student to fill this section and then remove this comment>
 
 feature_n_insights = """
-provide a detailed analysis on the selected feature, its distribution, limitations, issues, ...
+Promising follow-up features from the brief include vitamin intake variables, serum markers,
+and the binary symptom indicators. These are likely to be strong modelling candidates after
+checking missingness, cardinality, and overlap with engineered aggregate features.
 """
 
 # %%
