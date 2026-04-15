@@ -7,12 +7,12 @@ cd "$(dirname "$0")"
 TIMEOUT=600
 # 
 ORDERED=(
-    36106_26AU_AT1_student_id_b_Preparation
-    36106_26AU_AT1_student_id_a_EDA
-    36106_26AU_AT1_student_id_c_Baseline
-    36106_26AU_AT1_student_id_d_experiment_1
-    36106_26AU_AT1_student_id_e_experiment_2
-    36106_26AU_AT1_student_id_f_experiment_3
+    36106-AT1-26239780-a-EDA
+    36106-AT1-26239780-b-Preparation
+    36106-AT1-26239780-c-Baseline
+    36106-AT1-26239780-d-experiment_1
+    36106-AT1-26239780-e-experiment_2
+    36106-AT1-26239780-f-experiment_3
 )
 # 
 # --- Execute ---
@@ -40,11 +40,11 @@ ORDERED=(
 # EOF
 # 
 # # --- Sync to .py ---
-# echo "=== Syncing to .py ==="
-# for nb in "${ORDERED[@]}"; do
-#     uv run jupytext --to py:percent "${nb}.ipynb" --output "${nb}.py"
-#     echo "  synced: ${nb}.py"
-# done
+echo "=== Syncing to .py ==="
+for nb in "${ORDERED[@]}"; do
+    uv run jupytext --to py:percent "${nb}.ipynb" --output "${nb}.py"
+    echo "  synced: ${nb}.py"
+done
 # 
 # # --- Fix blank lines (PEP8 E303) ---
 # echo "=== Fixing blank lines ==="
