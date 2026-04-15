@@ -76,7 +76,6 @@ print_tile(size="h1", key='student_id', value=student_id)
 # Used for disease summaries:
 # !python -m pip -q install wikipedia 
 
-
 # %% [markdown]
 # ### 0.b Import Packages
 
@@ -248,7 +247,6 @@ else:
     print(f"  Symptom columns: {len(symptom_columns)}")
     print(f"  Numeric feature candidates: {len(numeric_feature_candidates)}")
     print(f"  Categorical feature candidates: {len(categorical_feature_candidates)}")
-    
 
 # %% [markdown]
 # Let's group all features by their data types and purpose:
@@ -349,65 +347,248 @@ Looking up the definitions of the diseases on Wikipedia be find the following as
 print_tile(size="h3", key='target_insights', value=target_insights)
 
 # %% [markdown]
-# ### C.2 Explore Feature of Interest `\<put feature name here\>`
+# ### C.2 Helper Functions for Feature Review
 #
-# > You can add more cells in this section
+# These helper functions keep the feature sections concise and ensure each review uses a consistent visual format.
 
 # %%
-feature_1_name = "bmi"
+diagnosis_order = df[target_name].value_counts().index.tolist()
+binary_symptom_columns = [col for col in symptom_columns if col != "symptoms_count"]
 
 
-def analyse_feature(df, feature_name, target_name):
+def display_missing_summary(columns):
+    missing_summary = pd.DataFrame(
+        {
+            "feature": columns,
+            "missing_count": [df[col].isna().sum() for col in columns],
+            "missing_share": [df[col].isna().mean() for col in columns],
+        }
+    )
+    missing_summary["missing_share"] = (missing_summary["missing_share"] * 100).round(2).astype(str) + "%"
+    display(missing_summary)
 
 
-    print(f"--- {feature_name} ---")
-    display(df[[feature_name, target_name]].head())
+def combine_missing_and_unknown(series):
+    return series.fillna("Unknown")
 
-    if pd.api.types.is_numeric_dtype(df[feature_name]):
-        display(df.groupby(target_name)[feature_name].describe().round(2))
 
-        chart = (
-            alt.Chart(df.dropna(subset=[feature_name, target_name]))
-            .mark_boxplot(extent=1.5)
-            .encode(
-                x=alt.X(f"{target_name}:N", sort="-y", title="Disease diagnosis"),
-                y=alt.Y(f"{feature_name}:Q", title=feature_name),
-                color=alt.Color(f"{target_name}:N", legend=None),
-                tooltip=[target_name, feature_name],
-            )
-            .properties(width=650, height=320, title=f"{feature_name} by diagnosis")
+def plot_numeric_boxplots(features, title, columns=2):
+    plot_df = df.melt(
+        id_vars=[target_name],
+        value_vars=features,
+        var_name="feature",
+        value_name="value",
+    ).dropna(subset=["value"])
+
+    chart = (
+        alt.Chart(plot_df)
+        .mark_boxplot(extent=1.5)
+        .encode(
+            x=alt.X(f"{target_name}:N", sort=diagnosis_order, title="Disease diagnosis"),
+            y=alt.Y("value:Q", title="Value"),
+            color=alt.Color(f"{target_name}:N", legend=None),
+            column=alt.Column("feature:N", title=None, spacing=15),
         )
-    else:
-        summary = (
-            df[[feature_name, target_name]]
-            .fillna({feature_name: "Missing"})
-            .groupby([feature_name, target_name])
-            .size()
-            .reset_index(name="count")
-        )
-        display(summary.sort_values("count", ascending=False).head(20))
-
-        chart = (
-            alt.Chart(summary)
-            .mark_bar()
-            .encode(
-                x=alt.X(f"{feature_name}:N", sort="-y", title=feature_name, axis=alt.Axis(labelAngle=-35)),
-                y=alt.Y("count:Q", title="Patients"),
-                color=alt.Color(f"{target_name}:N", title="Diagnosis"),
-                tooltip=[feature_name, target_name, "count"],
-            )
-            .properties(width=650, height=320, title=f"{feature_name} by diagnosis")
-        )
-
+        .properties(width=160, height=260, title=title)
+    )
     display(chart)
 
 
-analyse_feature(df, feature_1_name, target_name)
+def plot_numeric_histogram(feature_name, title):
+    chart = (
+        alt.Chart(df.dropna(subset=[feature_name, target_name]))
+        .mark_bar(opacity=0.7)
+        .encode(
+            x=alt.X(f"{feature_name}:Q", bin=alt.Bin(maxbins=35), title=feature_name),
+            y=alt.Y("count():Q", title="Patients"),
+            color=alt.Color(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
+            tooltip=[
+                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+                alt.Tooltip("count():Q", title="Count"),
+            ],
+        )
+        .properties(width=650, height=320, title=title)
+    )
+    display(chart)
+
+
+def plot_categorical_share_chart(feature_name, title, top_n=None):
+    summary = (
+        df[[feature_name, target_name]]
+        .assign(**{feature_name: combine_missing_and_unknown(df[feature_name])})
+        .groupby([feature_name, target_name])
+        .size()
+        .reset_index(name="count")
+    )
+    summary["diagnosis_total"] = summary.groupby(target_name)["count"].transform("sum")
+    summary["share_within_diagnosis"] = summary["count"] / summary["diagnosis_total"]
+
+    order = (
+        summary.groupby(feature_name)["count"]
+        .sum()
+        .sort_values(ascending=False)
+        .index.tolist()
+    )
+    if top_n is not None:
+        order = order[:top_n]
+        summary = summary[summary[feature_name].isin(order)]
+
+    display(summary.sort_values(["count", feature_name], ascending=[False, True]).head(20))
+
+    chart = (
+        alt.Chart(summary)
+        .mark_bar()
+        .encode(
+            x=alt.X(
+                "share_within_diagnosis:Q",
+                title="Share within diagnosis",
+                axis=alt.Axis(format="%"),
+            ),
+            y=alt.Y(
+                f"{target_name}:N",
+                sort=diagnosis_order,
+                title="Disease diagnosis",
+            ),
+            color=alt.Color(
+                f"{feature_name}:N",
+                sort=order,
+                title=feature_name,
+            ),
+            row=alt.Row(f"{feature_name}:N", sort=order, title=None),
+            tooltip=[
+                alt.Tooltip(f"{feature_name}:N", title=feature_name),
+                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+                alt.Tooltip("count:Q", title="Count"),
+                alt.Tooltip("diagnosis_total:Q", title="Diagnosis total"),
+                alt.Tooltip("share_within_diagnosis:Q", title="Share", format=".1%"),
+            ],
+        )
+        .properties(width=520, height=65, title=title)
+    )
+    display(chart)
+
+def plot_categorical_normalized(feature_name, title, sort_order=None):
+    chart = (
+        alt.Chart(df.dropna(subset=[feature_name]))
+        .mark_bar()
+        .encode(
+            x=alt.X(f"count():Q", stack="normalize", title="Proportion", axis=alt.Axis(format="%")),
+            y=alt.Y(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
+            color=alt.Color(f"{feature_name}:N", sort=sort_order, title=feature_name),
+            tooltip=[
+                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+                alt.Tooltip(f"{feature_name}:N", title=feature_name),
+                alt.Tooltip("count():Q", title="Patients")
+            ]
+        )
+        .properties(width=600, height=200, title=title)
+    )
+    display(chart)
+
+
+def display_categorical_mix(feature_name, top_n=None):
+    feature_series = combine_missing_and_unknown(df[feature_name])
+    summary = (
+        pd.crosstab(df[target_name], feature_series, dropna=False)
+        .reindex(index=diagnosis_order)
+    )
+    if top_n is not None:
+        top_categories = feature_series.value_counts().head(top_n).index.tolist()
+        summary = summary[top_categories]
+
+    summary_with_n = summary.copy()
+    summary_with_n.index = [f"{idx} (n={int(summary.loc[idx].sum())})" for idx in summary.index]
+    display(summary_with_n)
+
+    for diagnosis in summary.index:
+        total = int(summary.loc[diagnosis].sum())
+        parts = [
+            f"{category}: {summary.loc[diagnosis, category] / total:.1%} (n={int(summary.loc[diagnosis, category])})"
+            for category in summary.columns
+        ]
+        print(f"{diagnosis} patients (n={total}) have " + ", ".join(parts) + ".")
+
+
+def plot_symptom_prevalence(symptom_features, title):
+    symptom_rates = (
+        df.melt(
+            id_vars=[target_name],
+            value_vars=symptom_features,
+            var_name="symptom",
+            value_name="present",
+        )
+        .groupby([target_name, "symptom"])["present"]
+        .mean()
+        .reset_index()
+    )
+
+    display(symptom_rates.pivot(index="symptom", columns=target_name, values="present").round(3))
+
+    chart = (
+        alt.Chart(symptom_rates)
+        .mark_rect()
+        .encode(
+            x=alt.X(f"{target_name}:N", sort=diagnosis_order, title="Disease diagnosis"),
+            y=alt.Y("symptom:N", title="Symptom"),
+            color=alt.Color("present:Q", title="Rate", scale=alt.Scale(scheme="oranges")),
+            tooltip=[
+                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+                alt.Tooltip("symptom:N", title="Symptom"),
+                alt.Tooltip("present:Q", title="Rate", format=".1%"),
+            ],
+        )
+        .properties(width=650, height=260, title=title)
+    )
+    display(chart)
+
+
+
+# %% [markdown]
+# ### C.3 Explore Feature 1: Identifier Columns (`customer_id`, `patient_id`, `phone`)
+#
+# First we have to explore the identifier columns. In particular, we must check if we have duplicate data, because during the global interpretation we say 5800 patient_ids and rows, but only 5000 unique customer_ids. Are these patients with multiple measurements or duplicates? Full_name, emails and phone numbers point to only around 3,900 to 4,000 different people.
+
+# %%
+feature_1_name = "customer_id, patient_id, phone, other PII"
+
+# First check if there are any duplicated rows in the dataset:
+number_of_duplicates = df.duplicated().sum()
+print(f"Total number of duplicated rows in the dataset: {number_of_duplicates}")
+# Result is 0 => no exact duplicates when considering all columns, including patient_id.
+
+# In case we remove at patient_id, how many rows are duplicates?
+number_of_duplicates = df.drop(columns=['patient_id']).duplicated().sum()
+print(f"Total number of duplicated rows in the dataset when ignoring 'patient_id': {number_of_duplicates}")
+# Result is 800 => We do have 800 rows in the dataset which just have a different patient_id.
+
+# These duplicate rows would cause bias in our analysis, we must remove them.
+df_clean = df.drop_duplicates(subset=[col for col in df.columns if col != 'patient_id'], keep='first').reset_index(drop=True)
+
+# How about phone numbers / emails / full names? There are 4000 unique of those, but 5000 customer_ids.
+# Or in other words if we just look at the clinical columns, how many duplicates do we have?
+number_of_duplicates = df_clean.drop(columns=personal_info_columns).duplicated().sum()
+print(f"Total number of duplicated rows in the dataset when looking only at clinical columns: {number_of_duplicates}")
+
+# Result is 0 => So the clinical values aren't duplicated.
+
+# Let's just check for one PII to make sure:
+shared_phones_df = df_clean.groupby('phone').filter(lambda x: x['patient_id'].nunique() > 1)
+
+# Display how the synthetic data generator recycled the PII
+display_cols = ['customer_id', 'phone', 'full_name', 'email', 'age', 'gender', 'birth_country', 'vitamin_a_intake', 'vitamin_c_intake', 'disease_diagnosis']
+
+print("3 sample rows of phone numbers that are shared by two patient_ids. Is it the same person?")
+display(shared_phones_df[display_cols].sort_values('phone').head(6).T)
+
+# Result: No, the values differ in every aspect.
 
 # %%
 feature_1_insights = """
-Focus on whether BMI distribution differs by diagnosis class, whether there are outliers,
-and whether the relationship looks clinically plausible or confounded.
+- The dataset contains 5,800 rows and 5,800 unique 'patient_id' values, which suggests that 'patient_id' is likely an artificial row identifier rather than a true person identifier.
+- Looking at 'customer_id' revealed that there are 800 duplicate patient IDs, and in those duplicates all other personal information and clinical values are the same, except for the patient_id. 
+  This means that these 800 rows are likely duplicates of the same patients, with only the patient_id being different.
+- We repeat the analysis with phone numbers, but here data is unique despite phone numbers being shared, which indicates that the PII is likely synthetic and carries no real information about the patients.
+  During data preparation we will remove it.
 """
 
 # %%
@@ -415,19 +596,42 @@ and whether the relationship looks clinically plausible or confounded.
 print_tile(size="h3", key='feature_1_insights', value=feature_1_insights)
 
 # %% [markdown]
-# ### C.3 Explore Feature of Interest `\<put feature name here\>`
-#
-# > You can add more cells in this section
+# ### Pre-computation: Enforce Ordinal Categories
+# Before plotting, we must ensure Pandas understands the logical order of our ordinal categorical variables so the machine learning models (and our charts) interpret the progression correctly.
 
 # %%
-feature_2_name = "sun_exposure_type"
-analyse_feature(df, feature_2_name, target_name)
+# Unify missing values into 'Unknown' for these columns, then apply strict ordinal logic
+ordinal_mappings = {
+    "exercise_level": ["Sedentary", "Light", "Moderate", "Active", "Unknown"],
+    "income_band": ["Low", "Middle", "High", "Unknown"],
+    "latitude_band": ["Low", "Mid", "High", "Unknown"],
+    "sun_exposure_type": ["Low", "Moderate", "High", "Unknown"]
+}
+
+for col, order in ordinal_mappings.items():
+    if col in df.columns:
+        df[col] = df[col].fillna("Unknown") # Treat actual NaNs as Unknowns for now
+        df[col] = pd.Categorical(df[col], categories=order, ordered=True)
+
+# %% [markdown]
+# ### C.4 Explore Feature 2: Demographics (`age`, `gender`, `birth_country`)
 
 # %%
+feature_2_name = "age, gender, birth_country"
 
+display(df.groupby(target_name)["age"].describe().round(2))
+plot_numeric_boxplots(["age"], "Age distribution by diagnosis")
+display_categorical_mix("gender")
+plot_categorical_normalized("gender", "Gender proportion within each diagnosis")
+display_categorical_mix("birth_country", top_n=13)
+plot_categorical_normalized("birth_country", "Birth-country proportion within each diagnosis")
+
+# %%
 feature_2_insights = """
-Focus on class balance within each exposure group, sparse categories, and whether this
-feature could help distinguish vitamin-D-related diagnoses.
+- **Predictive Power:** `age` shows strong separation (e.g., Healthy patients are uniformly older, while diseases like Rickets feature much younger populations). However, this hard cutoff (e.g., no healthy children) is a synthetic data artifact. The model will likely rely heavily on `age`, but we must be cautious of bias. 
+- **Predictive Power:** `gender` proportions are almost perfectly 50/50 across all disease classes, meaning it holds virtually zero predictive power.
+- **Data Engineering:** `birth_country` is heavily skewed towards 'AU'. Rare countries (like 'FR' with 1 patient) will cause overfitting or errors during One-Hot Encoding. 
+- **Action:** We should group infrequent `birth_country` categories into an 'Other' bucket during preprocessing to improve model stability.
 """
 
 # %%
@@ -435,19 +639,20 @@ feature could help distinguish vitamin-D-related diagnoses.
 print_tile(size="h3", key='feature_2_insights', value=feature_2_insights)
 
 # %% [markdown]
-# ### C.4 Explore Feature of Interest `\<put feature name here\>`
-#
-# > You can add more cells in this section
+# ### C.5 Explore Feature 3: Patient Location (`state`, `postcode`)
 
 # %%
-feature_3_name = "symptoms_count"
-analyse_feature(df, feature_3_name, target_name)
+feature_3_name = "state, postcode"
+
+display_categorical_mix("state")
+plot_categorical_normalized("state", "State proportion within each diagnosis")
+display(df['postcode'].describe().round(2))
 
 # %%
-
 feature_3_insights = """
-Focus on whether symptom burden separates classes, whether the variable is skewed,
-and whether it may overlap with the binary symptom flags.
+- **Predictive Power:** The normalized bar chart reveals that `state` distributions are practically identical across all target classes. Being from a specific state does not increase the likelihood of a specific nutritional disease in this dataset.
+- **Data Quality (Postcode):** `postcode` is technically a numerical feature but conceptually categorical. With a massive range and thousands of unique values, passing it raw to an ML model will cause extreme noise and overfitting.
+- **Action:** Given the lack of separation in `state` and the high cardinality of `postcode`, both features should be dropped or heavily binned. They serve more as synthetic geographical flavor than clinical drivers.
 """
 
 # %%
@@ -455,36 +660,212 @@ and whether it may overlap with the binary symptom flags.
 print_tile(size="h3", key='feature_3_insights', value=feature_3_insights)
 
 # %% [markdown]
-# ### C.n Explore Feature of Interest `\<put feature name here\>`
-#
-# > You can add more cells related to other feeatures in this section
+# ### C.6 Explore Feature 4: General Health Measure (`bmi`)
 
 # %%
-other_features_of_interest = [
-    feature
-    for feature in (
-        numeric_feature_candidates
-        + categorical_feature_candidates
-        + binary_symptom_columns
-    )
-    if feature in df.columns and feature not in {feature_1_name, feature_2_name, feature_3_name}
-]
+feature_4_name = "bmi"
 
-pd.Series(other_features_of_interest, name="other_features_of_interest")
+display(df.groupby(target_name)["bmi"].describe().round(2))
+plot_numeric_boxplots(["bmi"], "BMI by diagnosis")
 
 # %%
+feature_4_insights = """
+- **Predictive Power:** The boxplots show massive overlap across all 5 classes. The medians and interquartile ranges are practically identical (averaging ~26). 
+- **Conclusion:** BMI is a poor standalone separator for these specific nutritional deficiencies. The model will likely assign a low feature importance to it. 
+"""
 
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_4_insights', value=feature_4_insights)
+
+# %% [markdown]
+# ### C.7 Explore Feature 5: Lifestyle Factors (`smoking_status`, `alcohol_consumption`, `exercise_level`, `diet_type`)
+
+# %%
+feature_5_name = "smoking_status, alcohol_consumption, exercise_level, diet_type"
+
+display_missing_summary(["smoking_status", "alcohol_consumption", "exercise_level", "diet_type"])
+plot_categorical_normalized("smoking_status", "Smoking-status proportion within each diagnosis")
+plot_categorical_normalized("alcohol_consumption", "Alcohol proportion within each diagnosis")
+plot_categorical_normalized("exercise_level", "Exercise proportion within each diagnosis")
+plot_categorical_normalized("diet_type", "Diet-type proportion within each diagnosis")
+
+# %%
+feature_5_insights = """
+- **Missingness:** `alcohol_consumption` has a massive 33.6% missing rate (NaN). `diet_type`, `smoking_status`, and `exercise_level` also have missing values alongside explicit "Unknown" text categories. We must unify NaNs into a single "Unknown" category during imputation to prevent data leakage.
+- **Predictive Power:** `diet_type` is highly predictive. Vegans show a massive spike in Anemia (likely B12/Iron related) and Rickets (Vitamin D related), aligning perfectly with clinical logic.
+- **Action:** Ordinal features (`exercise_level`) have been explicitly sorted. We will impute missing values as a new category ("Unknown") rather than dropping rows, as dropping 33% of the data would destroy our minority target classes.
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_5_insights', value=feature_5_insights)
+
+# %% [markdown]
+# ### C.8 Explore Feature 6: Exposure and Context (`sun_exposure_type`, `income_band`, `latitude_band`)
+
+# %%
+feature_6_name = "sun_exposure_type, income_band, latitude_band"
+
+display_missing_summary(["sun_exposure_type", "income_band", "latitude_band"])
+plot_categorical_normalized("sun_exposure_type", "Sun-exposure proportion within each diagnosis")
+plot_categorical_normalized("income_band", "Income-band proportion within each diagnosis")
+plot_categorical_normalized("latitude_band", "Latitude-band proportion within each diagnosis")
+
+# %%
+feature_6_insights = """
+- **Predictive Power:** `sun_exposure_type` clearly correlates with Rickets/Osteomalacia (patients with 'Low' exposure make up a much larger portion of this class), validating the clinical link to Vitamin D synthesis.
+- **Missingness:** Missing shares are relatively low (around 2-3%). 
+- **Action:** Ensure these are treated as ordinal categories in the pipeline (Low -> Middle -> High) to preserve their continuous logical relationships for tree-based models.
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_6_insights', value=feature_6_insights)
+
+# %% [markdown]
+# ### C.9 Explore Feature 7: Vitamin Intake Measures (`vitamin_a_intake`, `vitamin_c_intake`, `vitamin_d_intake`, `vitamin_e_intake`)
+
+# %%
+feature_7_name = "vitamin_a_intake, vitamin_c_intake, vitamin_d_intake, vitamin_e_intake"
+
+display(df.groupby(target_name)[["vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake"]].describe().round(2))
+plot_numeric_boxplots(
+    ["vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake"],
+    "Vitamin intake distributions by diagnosis",
+)
+
+# %%
+feature_7_insights = """
+- **Predictive Power:** Massive predictive potential. The boxplots show clear, severe drops in specific intakes mapping directly to diseases (e.g., drastically lower Vitamin C in Scurvy patients; lower Vitamin A in Night Blindness).
+- **Data Quality Anomalies:** There are physically impossible **negative values** in multiple intake categories (e.g., Vitamin D minimum is -24.2). This is a known issue with numerical generation in synthetic datasets.
+- **Action:** Since we cannot consume negative food, these values are mathematically invalid. During preparation, we must clip/cap all nutritional intake variables at a minimum of `0.0` or treat negative values as NaNs requiring imputation.
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_7_insights', value=feature_7_insights)
+
+# %% [markdown]
+# ### C.10 Explore Feature 8: Mineral and Related Intake Measures (`vitamin_b12_intake`, `folate_intake`, `calcium_intake`, `iron_intake`)
+
+# %%
+feature_8_name = "vitamin_b12_intake, folate_intake, calcium_intake, iron_intake"
+
+display(df.groupby(target_name)[["vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake"]].describe().round(2))
+plot_numeric_boxplots(
+    ["vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake"],
+    "Mineral and related intake distributions by diagnosis",
+)
+
+# %%
+feature_8_insights = """
+- **Predictive Power:** Strong clinical separation. Anemia patients show significantly lower medians for Iron and Vitamin B12 intake compared to Healthy patients.
+- **Data Quality Anomalies:** Once again, physically impossible negative values appear across `calcium_intake`, `iron_intake`, and `b12`. 
+- **Action:** Similar to the vitamin intakes, these must be treated as synthetic errors and handled via clipping to `0.0` or imputation during the data preparation phase.
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_8_insights', value=feature_8_insights)
+
+# %% [markdown]
+# ### C.11 Explore Feature 9: Blood and Serum Markers (`hemoglobin_levels`, `serum_vitamin_d`, `serum_vitamin_b12`, `serum_folate`)
+
+# %%
+feature_9_name = "hemoglobin_levels, serum_vitamin_d, serum_vitamin_b12, serum_folate"
+
+display(df.groupby(target_name)[["hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate"]].describe().round(2))
+plot_numeric_boxplots(
+    ["hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate"],
+    "Blood and serum-marker distributions by diagnosis",
+)
+
+# %%
+feature_9_insights = """
+- **Predictive Power:** Serum and blood markers are the strongest clinical ground truths. Hemoglobin separates Anemia perfectly from the rest of the dataset. Serum Vitamin D separates Rickets almost completely. 
+- **Data Quality Anomalies:** Impossible negative values exist in serum levels (e.g., `serum_vitamin_b12` dropping to -201.3). 
+- **Action:** These features will likely dominate model feature importance. The negative anomalies must be addressed, but scaling (e.g., StandardScaler or RobustScaler) will also be required because the ranges differ wildly (e.g., Hemoglobin is ~13, B12 is ~250).
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_9_insights', value=feature_9_insights)
+
+# %% [markdown]
+# ### C.12 Explore Feature 10: Symptoms (`symptoms_count` and binary symptom indicators)
+
+# %%
+feature_10_name = "symptoms_count and binary symptom indicators"
+
+display(df.groupby(target_name)["symptoms_count"].describe().round(2))
+plot_numeric_boxplots(["symptoms_count"], "Symptom-count distribution by diagnosis")
+plot_symptom_prevalence(binary_symptom_columns, "Symptom prevalence by diagnosis")
+
+# %%
+feature_10_insights = """
+- **Predictive Power:** The heatmap shows incredible separation. 100% of Night Blindness patients have `has_night_blindness`. 100% of Scurvy patients have `has_bleeding_gums`. 
+- **Risk of Target Leakage:** The correlation here is so absolute that it borders on target leakage (where the symptom *is* the diagnosis). If a model uses `has_bleeding_gums`, it doesn't need to learn any complex biology—it just maps the symptom to the class. 
+- **Action:** While we will keep these features, we must monitor if they cause the model to perform "too well" (100% accuracy). `symptoms_count` is a useful aggregate feature that provides disease burden without explicitly giving away the disease type.
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_10_insights', value=feature_10_insights)
+
+# %% [markdown]
+# ### C.14 Summary of Feature Coverage
+
+# %%
+all_reviewed_features = [
+    "customer_id",
+    "patient_id",
+    "phone",
+    "age",
+    "gender",
+    "birth_country",
+    "state",
+    "postcode",
+    "bmi",
+    "smoking_status",
+    "alcohol_consumption",
+    "exercise_level",
+    "diet_type",
+    "sun_exposure_type",
+    "income_band",
+    "latitude_band",
+    "vitamin_a_intake",
+    "vitamin_c_intake",
+    "vitamin_d_intake",
+    "vitamin_e_intake",
+    "vitamin_b12_intake",
+    "folate_intake",
+    "calcium_intake",
+    "iron_intake",
+    "hemoglobin_levels",
+    "serum_vitamin_d",
+    "serum_vitamin_b12",
+    "serum_folate",
+    "symptoms_count",
+] + binary_symptom_columns
+
+review_coverage = pd.DataFrame(
+    {
+        "reviewed_feature": sorted(all_reviewed_features),
+    }
+)
+display(review_coverage)
+
+# %%
 feature_n_insights = """
-Promising follow-up features from the brief include vitamin intake variables, serum markers,
-and the binary symptom indicators. These are likely to be strong modelling candidates after
-checking missingness, cardinality, and overlap with engineered aggregate features.
+**Overall Strategic Takeaways for Data Preparation & Modeling:**
+1. **Deduplication & PII:** The dataset must be deduplicated (ignoring `patient_id`) down to 5,000 distinct rows. All PII/Identifiers must be dropped as they are recycled synthetic artifacts.
+2. **Missing Data:** Significant missing data exists in lifestyle features (`alcohol_consumption`, `diet_type`). We will impute these strategically (e.g., treating them as an "Unknown" class) to preserve the rare target diseases.
+3. **Data Quality Errors:** All nutritional and serum markers containing impossible negative floats must be clipped to `0` or treated as nulls. 
+4. **Feature Engineering:** High-cardinality nominals (`birth_country`, `postcode`) will require grouping or dropping. Ordinal categories must be formally encoded.
+5. **Predictive Drivers:** The models will likely rely heavily on explicit laboratory results (Serum, Hemoglobin), direct dietary factors (Veganism), and explicit symptom flags.
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='feature_n_insights', value=feature_n_insights)
-
-# %% [markdown]
-# <a style='text-decoration:none;line-height:16px;display:flex;color:#5B5B62;padding:10px;justify-content:end;' href='https://deepnote.com?utm_source=created-in-deepnote-cell&projectId=a4128b35-8840-419e-91c2-cb942fdab614' target="_blank">
-# <img alt='Created in deepnote.com' style='display:inline;max-height:16px;margin:0px;margin-right:7.5px;' src='data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8IS0tIEdlbmVyYXRvcjogU2tldGNoIDU0LjEgKDc2NDkwKSAtIGh0dHBzOi8vc2tldGNoYXBwLmNvbSAtLT4KICAgIDx0aXRsZT5Hcm91cCAzPC90aXRsZT4KICAgIDxkZXNjPkNyZWF0ZWQgd2l0aCBTa2V0Y2guPC9kZXNjPgogICAgPGcgaWQ9IkxhbmRpbmciIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJBcnRib2FyZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTEyMzUuMDAwMDAwLCAtNzkuMDAwMDAwKSI+CiAgICAgICAgICAgIDxnIGlkPSJHcm91cC0zIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMjM1LjAwMDAwMCwgNzkuMDAwMDAwKSI+CiAgICAgICAgICAgICAgICA8cG9seWdvbiBpZD0iUGF0aC0yMCIgZmlsbD0iIzAyNjVCNCIgcG9pbnRzPSIyLjM3NjIzNzYyIDgwIDM4LjA0NzY2NjcgODAgNTcuODIxNzgyMiA3My44MDU3NTkyIDU3LjgyMTc4MjIgMzIuNzU5MjczOSAzOS4xNDAyMjc4IDMxLjY4MzE2ODMiPjwvcG9seWdvbj4KICAgICAgICAgICAgICAgIDxwYXRoIGQ9Ik0zNS4wMDc3MTgsODAgQzQyLjkwNjIwMDcsNzYuNDU0OTM1OCA0Ny41NjQ5MTY3LDcxLjU0MjI2NzEgNDguOTgzODY2LDY1LjI2MTk5MzkgQzUxLjExMjI4OTksNTUuODQxNTg0MiA0MS42NzcxNzk1LDQ5LjIxMjIyODQgMjUuNjIzOTg0Niw0OS4yMTIyMjg0IEMyNS40ODQ5Mjg5LDQ5LjEyNjg0NDggMjkuODI2MTI5Niw0My4yODM4MjQ4IDM4LjY0NzU4NjksMzEuNjgzMTY4MyBMNzIuODcxMjg3MSwzMi41NTQ0MjUgTDY1LjI4MDk3Myw2Ny42NzYzNDIxIEw1MS4xMTIyODk5LDc3LjM3NjE0NCBMMzUuMDA3NzE4LDgwIFoiIGlkPSJQYXRoLTIyIiBmaWxsPSIjMDAyODY4Ij48L3BhdGg+CiAgICAgICAgICAgICAgICA8cGF0aCBkPSJNMCwzNy43MzA0NDA1IEwyNy4xMTQ1MzcsMC4yNTcxMTE0MzYgQzYyLjM3MTUxMjMsLTEuOTkwNzE3MDEgODAsMTAuNTAwMzkyNyA4MCwzNy43MzA0NDA1IEM4MCw2NC45NjA0ODgyIDY0Ljc3NjUwMzgsNzkuMDUwMzQxNCAzNC4zMjk1MTEzLDgwIEM0Ny4wNTUzNDg5LDc3LjU2NzA4MDggNTMuNDE4MjY3Nyw3MC4zMTM2MTAzIDUzLjQxODI2NzcsNTguMjM5NTg4NSBDNTMuNDE4MjY3Nyw0MC4xMjg1NTU3IDM2LjMwMzk1NDQsMzcuNzMwNDQwNSAyNS4yMjc0MTcsMzcuNzMwNDQwNSBDMTcuODQzMDU4NiwzNy43MzA0NDA1IDkuNDMzOTE5NjYsMzcuNzMwNDQwNSAwLDM3LjczMDQ0MDUgWiIgaWQ9IlBhdGgtMTkiIGZpbGw9IiMzNzkzRUYiPjwvcGF0aD4KICAgICAgICAgICAgPC9nPgogICAgICAgIDwvZz4KICAgIDwvZz4KPC9zdmc+' />
-# Created in <span style='font-weight:600;margin-left:4px;'>Deepnote</span></a>
