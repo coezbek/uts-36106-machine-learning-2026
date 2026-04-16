@@ -2,6 +2,7 @@
 # jupyter:
 #   jupytext:
 #     cell_metadata_filter: -all
+#     formats: ipynb,py:percent
 #     text_representation:
 #       extension: .py
 #       format_name: percent
@@ -357,6 +358,7 @@ binary_symptom_columns = [col for col in symptom_columns if col != "symptoms_cou
 
 
 def display_missing_summary(columns):
+    """Print a table of missing-value counts and shares for the given columns."""
     missing_summary = pd.DataFrame(
         {
             "feature": columns,
@@ -368,126 +370,13 @@ def display_missing_summary(columns):
     display(missing_summary)
 
 
-def combine_missing_and_unknown(series):
-    return series.fillna("Unknown")
-
-
-def plot_numeric_boxplots(features, title, columns=2):
-    plot_df = df.melt(
-        id_vars=[target_name],
-        value_vars=features,
-        var_name="feature",
-        value_name="value",
-    ).dropna(subset=["value"])
-
-    chart = (
-        alt.Chart(plot_df)
-        .mark_boxplot(extent=1.5)
-        .encode(
-            x=alt.X(f"{target_name}:N", sort=diagnosis_order, title="Disease diagnosis"),
-            y=alt.Y("value:Q", title="Value"),
-            color=alt.Color(f"{target_name}:N", legend=None),
-            column=alt.Column("feature:N", title=None, spacing=15),
-        )
-        .properties(width=160, height=260, title=title)
-    )
-    display(chart)
-
-
-def plot_numeric_histogram(feature_name, title):
-    chart = (
-        alt.Chart(df.dropna(subset=[feature_name, target_name]))
-        .mark_bar(opacity=0.7)
-        .encode(
-            x=alt.X(f"{feature_name}:Q", bin=alt.Bin(maxbins=35), title=feature_name),
-            y=alt.Y("count():Q", title="Patients"),
-            color=alt.Color(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
-            tooltip=[
-                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
-                alt.Tooltip("count():Q", title="Count"),
-            ],
-        )
-        .properties(width=650, height=320, title=title)
-    )
-    display(chart)
-
-
-def plot_categorical_share_chart(feature_name, title, top_n=None):
-    summary = (
-        df[[feature_name, target_name]]
-        .assign(**{feature_name: combine_missing_and_unknown(df[feature_name])})
-        .groupby([feature_name, target_name])
-        .size()
-        .reset_index(name="count")
-    )
-    summary["diagnosis_total"] = summary.groupby(target_name)["count"].transform("sum")
-    summary["share_within_diagnosis"] = summary["count"] / summary["diagnosis_total"]
-
-    order = (
-        summary.groupby(feature_name)["count"]
-        .sum()
-        .sort_values(ascending=False)
-        .index.tolist()
-    )
-    if top_n is not None:
-        order = order[:top_n]
-        summary = summary[summary[feature_name].isin(order)]
-
-    display(summary.sort_values(["count", feature_name], ascending=[False, True]).head(20))
-
-    chart = (
-        alt.Chart(summary)
-        .mark_bar()
-        .encode(
-            x=alt.X(
-                "share_within_diagnosis:Q",
-                title="Share within diagnosis",
-                axis=alt.Axis(format="%"),
-            ),
-            y=alt.Y(
-                f"{target_name}:N",
-                sort=diagnosis_order,
-                title="Disease diagnosis",
-            ),
-            color=alt.Color(
-                f"{feature_name}:N",
-                sort=order,
-                title=feature_name,
-            ),
-            row=alt.Row(f"{feature_name}:N", sort=order, title=None),
-            tooltip=[
-                alt.Tooltip(f"{feature_name}:N", title=feature_name),
-                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
-                alt.Tooltip("count:Q", title="Count"),
-                alt.Tooltip("diagnosis_total:Q", title="Diagnosis total"),
-                alt.Tooltip("share_within_diagnosis:Q", title="Share", format=".1%"),
-            ],
-        )
-        .properties(width=520, height=65, title=title)
-    )
-    display(chart)
-
-def plot_categorical_normalized(feature_name, title, sort_order=None):
-    chart = (
-        alt.Chart(df.dropna(subset=[feature_name]))
-        .mark_bar()
-        .encode(
-            x=alt.X(f"count():Q", stack="normalize", title="Proportion", axis=alt.Axis(format="%")),
-            y=alt.Y(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
-            color=alt.Color(f"{feature_name}:N", sort=sort_order, title=feature_name),
-            tooltip=[
-                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
-                alt.Tooltip(f"{feature_name}:N", title=feature_name),
-                alt.Tooltip("count():Q", title="Patients")
-            ]
-        )
-        .properties(width=600, height=200, title=title)
-    )
-    display(chart)
-
-
 def display_categorical_mix(feature_name, top_n=None):
-    feature_series = combine_missing_and_unknown(df[feature_name])
+    """
+    Print a cross-tabulation of diagnosis × category, then one plain-text
+    sentence per diagnosis summarising the category breakdown.
+    NaN values are treated as 'Unknown'. top_n limits to the N most frequent categories.
+    """
+    feature_series = df[feature_name].fillna("Unknown")
     summary = (
         pd.crosstab(df[target_name], feature_series, dropna=False)
         .reindex(index=diagnosis_order)
@@ -510,6 +399,7 @@ def display_categorical_mix(feature_name, top_n=None):
 
 
 def plot_symptom_prevalence(symptom_features, title):
+    """Heatmap of symptom prevalence: x = symptom, y = diagnosis, colour = mean presence rate."""
     symptom_rates = (
         df.melt(
             id_vars=[target_name],
@@ -541,6 +431,310 @@ def plot_symptom_prevalence(symptom_features, title):
     )
     display(chart)
 
+
+def plot_data_quality(features, title):
+    """Stacked bar chart showing valid / missing / negative (impossible) share per feature."""
+    records = []
+    any_not_valid = False
+    for feat in features:
+        n = len(df)
+        n_missing = int(df[feat].isna().sum())
+        if df[feat].dtype in ["int64", "float64"]:
+            n_negative = int((df[feat].dropna() < 0).sum())
+        else:
+            n_negative = 0
+        n_valid = n - n_missing - n_negative
+        if n_valid < n:
+            any_not_valid = True
+        records.extend([
+            {"feature": feat, "status": "valid",    "sort_key": 0, "share": n_valid    / n},
+            {"feature": feat, "status": "missing",  "sort_key": 1, "share": n_missing  / n},
+            {"feature": feat, "status": "negative", "sort_key": 2, "share": n_negative / n},
+        ])
+
+    if any_not_valid:
+        quality_df = pd.DataFrame(records)
+
+        chart = (
+            alt.Chart(quality_df)
+            .mark_bar()
+            .encode(
+                y=alt.Y("feature:N", title=None, sort=features),
+                x=alt.X(
+                    "share:Q",
+                    stack=True,
+                    title="Share of rows",
+                    axis=alt.Axis(format="%"),
+                    scale=alt.Scale(domain=[0, 1]),
+                ),
+                color=alt.Color(
+                    "status:N",
+                    scale=alt.Scale(
+                        domain=["valid", "missing", "negative"],
+                        range=["#4dac26", "#f1a340", "#d01c8b"],
+                    ),
+                    title="Status",
+                ),
+                order=alt.Order("sort_key:Q"),
+                tooltip=[
+                    alt.Tooltip("feature:N", title="Feature"),
+                    alt.Tooltip("status:N", title="Status"),
+                    alt.Tooltip("share:Q", title="Share", format=".2%"),
+                ],
+            )
+            .properties(width=550, height=max(60, len(features) * 35), title=title)
+        )
+        display(chart)
+    else:
+        print("No missing or negative values found in the selected features.")
+
+
+def plot_numeric_per_disease(features, title, bandwidth_factor=0.3):
+    """
+    For each disease class: one vconcat chart with one row per feature.
+    Each row shows a KDE density curve (for that feature only) with a boxplot pinned at
+    a fixed pixel position near the bottom. A red dashed line marks x=0.
+
+    vconcat + per-feature-filtered data avoids the transform_density+facet interaction bug
+    where transform_joinaggregate pushes all features' densities into every facet panel.
+    y=alt.value(px) pins the boxplot at an absolute pixel position regardless of the density scale.
+    """
+    # Tableau-10 colour palette — one colour per feature, consistent across all disease panels
+    _palette = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2",
+                "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#bab0ac"]
+    color_map = {feat: _palette[i % len(_palette)] for i, feat in enumerate(features)}
+
+    panel_h = 80   # px per feature row
+    panel_w = 500
+    box_y   = panel_h - 12  # boxplot centre: 12 px from the bottom of the panel
+
+    for disease in diagnosis_order:
+        disease_df = (
+            df[df[target_name] == disease]
+            .melt(
+                id_vars=[target_name],
+                value_vars=features,
+                var_name="feature",
+                value_name="value",
+            )
+            .dropna(subset=["value"])
+        )
+        n = int((df[target_name] == disease).sum())
+
+        rows = []
+        for feat in features:
+            color = color_map[feat]
+            feat_df = disease_df[disease_df["feature"] == feat]
+
+            # Scott's bandwidth scaled by bandwidth_factor: 1.0 = default Scott, 0.5 = less smooth
+            vals = feat_df["value"].dropna()
+            scott_bw = 1.06 * vals.std() * len(vals) ** (-0.2)
+            bw = float(scott_bw * bandwidth_factor)
+
+            # KDE density area for this one feature
+            density = (
+                alt.Chart(feat_df)
+                .transform_density("value", as_=["value", "density"], bandwidth=bw)
+                .mark_area(opacity=0.5, color=color, line={"color": color, "strokeWidth": 1.5})
+                .encode(
+                    x=alt.X("value:Q", title="Value"),
+                    y=alt.Y("density:Q", axis=None),
+                )
+            )
+
+            # Boxplot pinned at a fixed pixel distance from the top (alt.value bypasses scales)
+            box = (
+                alt.Chart(feat_df)
+                .mark_boxplot(extent=1.5, size=12, color=color)
+                .encode(
+                    x=alt.X("value:Q"),
+                    y=alt.value(box_y),
+                )
+            )
+
+            # Red dashed rule at x=0 (impossible-negative boundary)
+            zero_line = (
+                alt.Chart(pd.DataFrame({"x": [0]}))
+                .mark_rule(color="red", strokeDash=[4, 2], size=1.5)
+                .encode(x="x:Q")
+            )
+
+            row_chart = (
+                alt.layer(density, zero_line, box)
+                .properties(
+                    width=panel_w,
+                    height=panel_h,
+                    title=alt.TitleParams(text=feat, anchor="start", fontSize=11),
+                )
+            )
+            rows.append(row_chart)
+
+        disease_chart = (
+            alt.vconcat(*rows)
+            .resolve_scale(x="independent")
+            .properties(title=f"{disease}  (n={n})")
+        )
+        display(disease_chart)
+
+
+def plot_categorical_heatmap(feature_name, title, sort_order=None, top_n=None):
+    """
+    Heatmap: x = category value, y = diagnosis, colour = share of that diagnosis with that value.
+    Much easier to compare across diagnoses than a stacked bar chart.
+    top_n restricts to the N most frequent category values (useful for high-cardinality features).
+    """
+    col_series = df[feature_name].fillna("Unknown")
+
+    if top_n is not None:
+        top_cats = col_series.value_counts().head(top_n).index.tolist()
+        mask = col_series.isin(top_cats)
+        col_series = col_series[mask]
+        target_series = df.loc[mask, target_name]
+    else:
+        target_series = df[target_name]
+
+    summary = (
+        pd.DataFrame({feature_name: col_series, target_name: target_series})
+        .groupby([feature_name, target_name])
+        .size()
+        .reset_index(name="count")
+    )
+    summary["diagnosis_total"] = summary.groupby(target_name)["count"].transform("sum")
+    summary["share"] = summary["count"] / summary["diagnosis_total"]
+
+    if sort_order is None:
+        sort_order = (
+            summary.groupby(feature_name)["count"]
+            .sum()
+            .sort_values(ascending=False)
+            .index.tolist()
+        )
+
+    xy = dict(
+        x=alt.X(f"{feature_name}:N", sort=sort_order, title=feature_name),
+        y=alt.Y(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
+    )
+    base = alt.Chart(summary)
+
+    rect = base.mark_rect().encode(
+        **xy,
+        color=alt.Color(
+            "share:Q",
+            title="Share within\ndiagnosis",
+            scale=alt.Scale(scheme="blues"),
+        ),
+        tooltip=[
+            alt.Tooltip(f"{feature_name}:N", title=feature_name),
+            alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+            alt.Tooltip("count:Q", title="Count"),
+            alt.Tooltip("diagnosis_total:Q", title="Diagnosis total"),
+            alt.Tooltip("share:Q", title="Share", format=".1%"),
+        ],
+    )
+
+    text = base.mark_text(fontSize=9, baseline="middle").encode(
+        **xy,
+        text=alt.Text("share:Q", format=".0%"),
+        color=alt.condition(
+            alt.datum.share > 0.5,
+            alt.value("white"),
+            alt.value("#333333"),
+        ),
+    )
+
+    chart = (rect + text).properties(
+        width=max(45 * len(sort_order), 200),
+        height=160,
+        title=title + ("" if top_n is None else f"  (top {top_n} shown)"),
+    )
+    display(chart)
+
+
+def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
+    """
+    Diverging heatmap: each cell shows how much a category's disease rate deviates
+    from the overall population average for that disease.
+    Red  = elevated rate  (more of this disease than average in this category)
+    Blue = suppressed rate (less of this disease than average)
+    White/light = at the population average
+    Useful for high-cardinality features dominated by one category (e.g. birth_country, state)
+    where the absolute heatmap just shows the dominant category everywhere.
+    """
+    col_series = df[feature_name].fillna("Unknown")
+
+    if top_n is not None:
+        top_cats = col_series.value_counts().head(top_n).index.tolist()
+        mask = col_series.isin(top_cats)
+        col_series = col_series[mask]
+        target_series = df.loc[mask, target_name]
+    else:
+        target_series = df[target_name]
+
+    combined = pd.DataFrame({feature_name: col_series, target_name: target_series})
+
+    counts = combined.groupby([feature_name, target_name]).size().reset_index(name="count")
+    cat_totals = combined.groupby(feature_name).size().reset_index(name="cat_total")
+    counts = counts.merge(cat_totals, on=feature_name)
+    counts["share"] = counts["count"] / counts["cat_total"]
+
+    # Overall disease prevalence computed on the full dataset (not filtered by top_n)
+    prev = df[target_name].value_counts(normalize=True)
+    overall = pd.DataFrame({target_name: prev.index, "avg_prevalence": prev.values})
+
+    summary = counts.merge(overall, on=target_name)
+    summary["deviation"] = summary["share"] - summary["avg_prevalence"]
+
+    sort_order = (
+        combined.groupby(feature_name).size()
+        .sort_values(ascending=False)
+        .index.tolist()
+    )
+
+    max_abs = float(summary["deviation"].abs().max())
+    threshold = max_abs * 0.5  # cells beyond this get white text
+
+    xy = dict(
+        x=alt.X(f"{feature_name}:N", sort=sort_order, title=feature_name),
+        y=alt.Y(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
+    )
+    base = alt.Chart(summary)
+
+    rect = base.mark_rect().encode(
+        **xy,
+        color=alt.Color(
+            "deviation:Q",
+            title="Deviation\nfrom average",
+            scale=alt.Scale(scheme="redblue", domainMid=0,
+                            domain=[-max_abs, max_abs]),
+        ),
+        tooltip=[
+            alt.Tooltip(f"{feature_name}:N", title=feature_name),
+            alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+            alt.Tooltip("count:Q", title="Count"),
+            alt.Tooltip("cat_total:Q", title="Category total"),
+            alt.Tooltip("share:Q", title="Actual share", format=".1%"),
+            alt.Tooltip("avg_prevalence:Q", title="Average prevalence", format=".1%"),
+            alt.Tooltip("deviation:Q", title="Deviation", format="+.1%"),
+        ],
+    )
+
+    # Two text layers: white on dark cells, dark on light cells
+    text_white = base.mark_text(fontSize=9, baseline="middle", color="white").encode(
+        **xy,
+        text=alt.Text("deviation:Q", format="+.0%"),
+    ).transform_filter(f"abs(datum.deviation) >= {threshold}")
+
+    text_dark = base.mark_text(fontSize=9, baseline="middle", color="#333333").encode(
+        **xy,
+        text=alt.Text("deviation:Q", format="+.0%"),
+    ).transform_filter(f"abs(datum.deviation) < {threshold}")
+
+    chart = (rect + text_white + text_dark).properties(
+        width=max(45 * len(sort_order), 200),
+        height=160,
+        title=title + ("" if top_n is None else f"  (top {top_n} shown)"),
+    )
+    display(chart)
 
 
 # %% [markdown]
@@ -585,7 +779,7 @@ display(shared_phones_df[display_cols].sort_values('phone').head(6).T)
 # %%
 feature_1_insights = """
 - The dataset contains 5,800 rows and 5,800 unique 'patient_id' values, which suggests that 'patient_id' is likely an artificial row identifier rather than a true person identifier.
-- Looking at 'customer_id' revealed that there are 800 duplicate patient IDs, and in those duplicates all other personal information and clinical values are the same, except for the patient_id. 
+- Looking at 'customer_id' revealed that there are 800 duplicate patient IDs, and in those duplicates all other personal information and clinical values are the same, except for the patient_id.
   This means that these 800 rows are likely duplicates of the same patients, with only the patient_id being different.
 - We repeat the analysis with phone numbers, but here data is unique despite phone numbers being shared, which indicates that the PII is likely synthetic and carries no real information about the patients.
   During data preparation we will remove it.
@@ -602,10 +796,10 @@ print_tile(size="h3", key='feature_1_insights', value=feature_1_insights)
 # %%
 # Unify missing values into 'Unknown' for these columns, then apply strict ordinal logic
 ordinal_mappings = {
-    "exercise_level": ["Sedentary", "Light", "Moderate", "Active", "Unknown"],
-    "income_band": ["Low", "Middle", "High", "Unknown"],
-    "latitude_band": ["Low", "Mid", "High", "Unknown"],
-    "sun_exposure_type": ["Low", "Moderate", "High", "Unknown"]
+    "exercise_level":   ["Unknown", "Sedentary", "Light", "Moderate", "Active"],
+    "income_band":      ["Unknown", "Low", "Middle", "High"],
+    "latitude_band":    ["Unknown", "Low", "Mid", "High"],
+    "sun_exposure_type":["Unknown", "Low", "Moderate", "High"],
 }
 
 for col, order in ordinal_mappings.items():
@@ -619,20 +813,17 @@ for col, order in ordinal_mappings.items():
 # %%
 feature_2_name = "age, gender, birth_country"
 
+plot_data_quality(["age", "gender", "birth_country"], "Data quality: demographics")
 display(df.groupby(target_name)["age"].describe().round(2))
-plot_numeric_boxplots(["age"], "Age distribution by diagnosis")
+plot_numeric_per_disease(["age"], "Age distribution within each diagnosis")
 display_categorical_mix("gender")
-plot_categorical_normalized("gender", "Gender proportion within each diagnosis")
+plot_categorical_heatmap("gender", "Gender mix within each diagnosis")
 display_categorical_mix("birth_country", top_n=13)
-plot_categorical_normalized("birth_country", "Birth-country proportion within each diagnosis")
+plot_categorical_deviation_heatmap("birth_country", "Birth-country deviation from average prevalence", top_n=10)
 
 # %%
-feature_2_insights = """
-- **Predictive Power:** `age` shows strong separation (e.g., Healthy patients are uniformly older, while diseases like Rickets feature much younger populations). However, this hard cutoff (e.g., no healthy children) is a synthetic data artifact. The model will likely rely heavily on `age`, but we must be cautious of bias. 
-- **Predictive Power:** `gender` proportions are almost perfectly 50/50 across all disease classes, meaning it holds virtually zero predictive power.
-- **Data Engineering:** `birth_country` is heavily skewed towards 'AU'. Rare countries (like 'FR' with 1 patient) will cause overfitting or errors during One-Hot Encoding. 
-- **Action:** We should group infrequent `birth_country` categories into an 'Other' bucket during preprocessing to improve model stability.
-"""
+# <Student to fill after reviewing output>
+feature_2_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -644,16 +835,14 @@ print_tile(size="h3", key='feature_2_insights', value=feature_2_insights)
 # %%
 feature_3_name = "state, postcode"
 
+plot_data_quality(["state", "postcode"], "Data quality: location features")
 display_categorical_mix("state")
-plot_categorical_normalized("state", "State proportion within each diagnosis")
+plot_categorical_deviation_heatmap("state", "State deviation from average disease prevalence")
 display(df['postcode'].describe().round(2))
 
 # %%
-feature_3_insights = """
-- **Predictive Power:** The normalized bar chart reveals that `state` distributions are practically identical across all target classes. Being from a specific state does not increase the likelihood of a specific nutritional disease in this dataset.
-- **Data Quality (Postcode):** `postcode` is technically a numerical feature but conceptually categorical. With a massive range and thousands of unique values, passing it raw to an ML model will cause extreme noise and overfitting.
-- **Action:** Given the lack of separation in `state` and the high cardinality of `postcode`, both features should be dropped or heavily binned. They serve more as synthetic geographical flavor than clinical drivers.
-"""
+# <Student to fill after reviewing output>
+feature_3_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -665,14 +854,13 @@ print_tile(size="h3", key='feature_3_insights', value=feature_3_insights)
 # %%
 feature_4_name = "bmi"
 
+plot_data_quality(["bmi"], "Data quality: BMI")
 display(df.groupby(target_name)["bmi"].describe().round(2))
-plot_numeric_boxplots(["bmi"], "BMI by diagnosis")
+plot_numeric_per_disease(["bmi"], "BMI distribution within each diagnosis")
 
 # %%
-feature_4_insights = """
-- **Predictive Power:** The boxplots show massive overlap across all 5 classes. The medians and interquartile ranges are practically identical (averaging ~26). 
-- **Conclusion:** BMI is a poor standalone separator for these specific nutritional deficiencies. The model will likely assign a low feature importance to it. 
-"""
+# <Student to fill after reviewing output>
+feature_4_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -684,18 +872,20 @@ print_tile(size="h3", key='feature_4_insights', value=feature_4_insights)
 # %%
 feature_5_name = "smoking_status, alcohol_consumption, exercise_level, diet_type"
 
+plot_data_quality(["smoking_status", "alcohol_consumption", "exercise_level", "diet_type"], "Data quality: lifestyle features")
 display_missing_summary(["smoking_status", "alcohol_consumption", "exercise_level", "diet_type"])
-plot_categorical_normalized("smoking_status", "Smoking-status proportion within each diagnosis")
-plot_categorical_normalized("alcohol_consumption", "Alcohol proportion within each diagnosis")
-plot_categorical_normalized("exercise_level", "Exercise proportion within each diagnosis")
-plot_categorical_normalized("diet_type", "Diet-type proportion within each diagnosis")
+plot_categorical_heatmap("smoking_status", "Smoking-status mix within each diagnosis")
+plot_categorical_heatmap("alcohol_consumption", "Alcohol mix within each diagnosis")
+plot_categorical_heatmap(
+    "exercise_level",
+    "Exercise-level mix within each diagnosis",
+    sort_order=["Unknown", "Sedentary", "Light", "Moderate", "Active"],
+)
+plot_categorical_heatmap("diet_type", "Diet-type mix within each diagnosis")
 
 # %%
-feature_5_insights = """
-- **Missingness:** `alcohol_consumption` has a massive 33.6% missing rate (NaN). `diet_type`, `smoking_status`, and `exercise_level` also have missing values alongside explicit "Unknown" text categories. We must unify NaNs into a single "Unknown" category during imputation to prevent data leakage.
-- **Predictive Power:** `diet_type` is highly predictive. Vegans show a massive spike in Anemia (likely B12/Iron related) and Rickets (Vitamin D related), aligning perfectly with clinical logic.
-- **Action:** Ordinal features (`exercise_level`) have been explicitly sorted. We will impute missing values as a new category ("Unknown") rather than dropping rows, as dropping 33% of the data would destroy our minority target classes.
-"""
+# <Student to fill after reviewing output>
+feature_5_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -707,17 +897,27 @@ print_tile(size="h3", key='feature_5_insights', value=feature_5_insights)
 # %%
 feature_6_name = "sun_exposure_type, income_band, latitude_band"
 
+plot_data_quality(["sun_exposure_type", "income_band", "latitude_band"], "Data quality: exposure features")
 display_missing_summary(["sun_exposure_type", "income_band", "latitude_band"])
-plot_categorical_normalized("sun_exposure_type", "Sun-exposure proportion within each diagnosis")
-plot_categorical_normalized("income_band", "Income-band proportion within each diagnosis")
-plot_categorical_normalized("latitude_band", "Latitude-band proportion within each diagnosis")
+plot_categorical_heatmap(
+    "sun_exposure_type",
+    "Sun-exposure mix within each diagnosis",
+    sort_order=["Unknown", "Low", "Moderate", "High"],
+)
+plot_categorical_heatmap(
+    "income_band",
+    "Income-band mix within each diagnosis",
+    sort_order=["Unknown", "Low", "Middle", "High"],
+)
+plot_categorical_heatmap(
+    "latitude_band",
+    "Latitude-band mix within each diagnosis",
+    sort_order=["Unknown", "Low", "Mid", "High"],
+)
 
 # %%
-feature_6_insights = """
-- **Predictive Power:** `sun_exposure_type` clearly correlates with Rickets/Osteomalacia (patients with 'Low' exposure make up a much larger portion of this class), validating the clinical link to Vitamin D synthesis.
-- **Missingness:** Missing shares are relatively low (around 2-3%). 
-- **Action:** Ensure these are treated as ordinal categories in the pipeline (Low -> Middle -> High) to preserve their continuous logical relationships for tree-based models.
-"""
+# <Student to fill after reviewing output>
+feature_6_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -725,22 +925,33 @@ print_tile(size="h3", key='feature_6_insights', value=feature_6_insights)
 
 # %% [markdown]
 # ### C.9 Explore Feature 7: Vitamin Intake Measures (`vitamin_a_intake`, `vitamin_c_intake`, `vitamin_d_intake`, `vitamin_e_intake`)
+#
+# > **Data quality note:** Vitamin intake values represent daily dietary consumption and cannot be negative.
+# > Any value below 0 is a synthetic data artefact (a side-effect of the Gaussian noise used during generation)
+# > and must be treated as invalid during preparation (clip to 0 or impute). The red vertical lines in the charts below mark x = 0.
 
 # %%
 feature_7_name = "vitamin_a_intake, vitamin_c_intake, vitamin_d_intake, vitamin_e_intake"
 
-display(df.groupby(target_name)[["vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake"]].describe().round(2))
-plot_numeric_boxplots(
+plot_data_quality(
     ["vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake"],
-    "Vitamin intake distributions by diagnosis",
+    "Data quality: vitamin intakes",
+)
+with pd.option_context("display.max_columns", None, "display.width", 120):
+    display(
+        df.groupby(target_name)[["vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake"]]
+        .agg(["min", "mean", "median", "max", "std"])
+        .round(1)
+        .T
+    )
+plot_numeric_per_disease(
+    ["vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake"],
+    "Vitamin intake distributions within each diagnosis",
 )
 
 # %%
-feature_7_insights = """
-- **Predictive Power:** Massive predictive potential. The boxplots show clear, severe drops in specific intakes mapping directly to diseases (e.g., drastically lower Vitamin C in Scurvy patients; lower Vitamin A in Night Blindness).
-- **Data Quality Anomalies:** There are physically impossible **negative values** in multiple intake categories (e.g., Vitamin D minimum is -24.2). This is a known issue with numerical generation in synthetic datasets.
-- **Action:** Since we cannot consume negative food, these values are mathematically invalid. During preparation, we must clip/cap all nutritional intake variables at a minimum of `0.0` or treat negative values as NaNs requiring imputation.
-"""
+# <Student to fill after reviewing output>
+feature_7_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -752,18 +963,25 @@ print_tile(size="h3", key='feature_7_insights', value=feature_7_insights)
 # %%
 feature_8_name = "vitamin_b12_intake, folate_intake, calcium_intake, iron_intake"
 
-display(df.groupby(target_name)[["vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake"]].describe().round(2))
-plot_numeric_boxplots(
+plot_data_quality(
     ["vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake"],
-    "Mineral and related intake distributions by diagnosis",
+    "Data quality: mineral and B-vitamin intakes",
+)
+with pd.option_context("display.max_columns", None, "display.width", 120):
+    display(
+        df.groupby(target_name)[["vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake"]]
+        .agg(["min", "mean", "median", "max", "std"])
+        .round(1)
+        .T
+    )
+plot_numeric_per_disease(
+    ["vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake"],
+    "Mineral and B-vitamin intake distributions within each diagnosis",
 )
 
 # %%
-feature_8_insights = """
-- **Predictive Power:** Strong clinical separation. Anemia patients show significantly lower medians for Iron and Vitamin B12 intake compared to Healthy patients.
-- **Data Quality Anomalies:** Once again, physically impossible negative values appear across `calcium_intake`, `iron_intake`, and `b12`. 
-- **Action:** Similar to the vitamin intakes, these must be treated as synthetic errors and handled via clipping to `0.0` or imputation during the data preparation phase.
-"""
+# <Student to fill after reviewing output>
+feature_8_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -775,18 +993,25 @@ print_tile(size="h3", key='feature_8_insights', value=feature_8_insights)
 # %%
 feature_9_name = "hemoglobin_levels, serum_vitamin_d, serum_vitamin_b12, serum_folate"
 
-display(df.groupby(target_name)[["hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate"]].describe().round(2))
-plot_numeric_boxplots(
+plot_data_quality(
     ["hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate"],
-    "Blood and serum-marker distributions by diagnosis",
+    "Data quality: blood and serum markers",
+)
+with pd.option_context("display.max_columns", None, "display.width", 120):
+    display(
+        df.groupby(target_name)[["hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate"]]
+        .agg(["min", "mean", "median", "max", "std"])
+        .round(1)
+        .T
+    )
+plot_numeric_per_disease(
+    ["hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate"],
+    "Blood and serum-marker distributions within each diagnosis",
 )
 
 # %%
-feature_9_insights = """
-- **Predictive Power:** Serum and blood markers are the strongest clinical ground truths. Hemoglobin separates Anemia perfectly from the rest of the dataset. Serum Vitamin D separates Rickets almost completely. 
-- **Data Quality Anomalies:** Impossible negative values exist in serum levels (e.g., `serum_vitamin_b12` dropping to -201.3). 
-- **Action:** These features will likely dominate model feature importance. The negative anomalies must be addressed, but scaling (e.g., StandardScaler or RobustScaler) will also be required because the ranges differ wildly (e.g., Hemoglobin is ~13, B12 is ~250).
-"""
+# <Student to fill after reviewing output>
+feature_9_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -798,16 +1023,38 @@ print_tile(size="h3", key='feature_9_insights', value=feature_9_insights)
 # %%
 feature_10_name = "symptoms_count and binary symptom indicators"
 
-display(df.groupby(target_name)["symptoms_count"].describe().round(2))
-plot_numeric_boxplots(["symptoms_count"], "Symptom-count distribution by diagnosis")
+# symptoms_count is discrete (0–6); treat as categorical to show the exact distribution per disease
+sc_summary = (
+    df.groupby([target_name, "symptoms_count"])
+    .size()
+    .reset_index(name="count")
+)
+sc_summary["diagnosis_total"] = sc_summary.groupby(target_name)["count"].transform("sum")
+sc_summary["share"] = sc_summary["count"] / sc_summary["diagnosis_total"]
+
+symptoms_count_chart = (
+    alt.Chart(sc_summary)
+    .mark_bar()
+    .encode(
+        x=alt.X("symptoms_count:O", title="Number of symptoms"),
+        y=alt.Y("share:Q", title="Share within diagnosis", axis=alt.Axis(format="%")),
+        color=alt.Color(f"{target_name}:N", sort=diagnosis_order, legend=None),
+        column=alt.Column(f"{target_name}:N", sort=diagnosis_order, title=None),
+        tooltip=[
+            alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+            alt.Tooltip("symptoms_count:O", title="Symptom count"),
+            alt.Tooltip("count:Q", title="Count"),
+            alt.Tooltip("share:Q", title="Share", format=".1%"),
+        ],
+    )
+    .properties(width=90, height=220, title="Symptoms-count distribution within each diagnosis")
+)
+display(symptoms_count_chart)
 plot_symptom_prevalence(binary_symptom_columns, "Symptom prevalence by diagnosis")
 
 # %%
-feature_10_insights = """
-- **Predictive Power:** The heatmap shows incredible separation. 100% of Night Blindness patients have `has_night_blindness`. 100% of Scurvy patients have `has_bleeding_gums`. 
-- **Risk of Target Leakage:** The correlation here is so absolute that it borders on target leakage (where the symptom *is* the diagnosis). If a model uses `has_bleeding_gums`, it doesn't need to learn any complex biology—it just maps the symptom to the class. 
-- **Action:** While we will keep these features, we must monitor if they cause the model to perform "too well" (100% accuracy). `symptoms_count` is a useful aggregate feature that provides disease burden without explicitly giving away the disease type.
-"""
+# <Student to fill after reviewing output>
+feature_10_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -857,14 +1104,8 @@ review_coverage = pd.DataFrame(
 display(review_coverage)
 
 # %%
-feature_n_insights = """
-**Overall Strategic Takeaways for Data Preparation & Modeling:**
-1. **Deduplication & PII:** The dataset must be deduplicated (ignoring `patient_id`) down to 5,000 distinct rows. All PII/Identifiers must be dropped as they are recycled synthetic artifacts.
-2. **Missing Data:** Significant missing data exists in lifestyle features (`alcohol_consumption`, `diet_type`). We will impute these strategically (e.g., treating them as an "Unknown" class) to preserve the rare target diseases.
-3. **Data Quality Errors:** All nutritional and serum markers containing impossible negative floats must be clipped to `0` or treated as nulls. 
-4. **Feature Engineering:** High-cardinality nominals (`birth_country`, `postcode`) will require grouping or dropping. Ordinal categories must be formally encoded.
-5. **Predictive Drivers:** The models will likely rely heavily on explicit laboratory results (Serum, Hemoglobin), direct dietary factors (Veganism), and explicit symptom flags.
-"""
+# <Student to fill after reviewing output>
+feature_n_insights = ""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
