@@ -133,6 +133,8 @@ except Exception as e:
 # How many rows and columns are in the dataset?
 
 # %%
+df_orig = df.copy() # Keep a copy of the original dataset for later use
+
 # Review the shape of the dataset (number of rows and columns):
 print(f"Dataset shape:")
 print(f"  Rows:    {df.shape[0]:>5}")
@@ -305,6 +307,7 @@ display(target_chart)
 from wikipedia.exceptions import DisambiguationError, PageError
 import textwrap
 
+# Manually map disease names to Wikipedia page title
 wiki_map = {
     "Rickets_Osteomalacia": "Rickets"
 }
@@ -348,7 +351,7 @@ rows = [
     ("bmi", 0.35, 0.42, "Rickets_Osteomalacia",
      "Higher BMI lowers serum 25-OH-D via volumetric dilution and adipose sequestration (Wortsman et al., 2000); very low BMI signals general malnutrition."),
     ("smoking_status", 0.45, 0.42, "Scurvy",
-     "Smokers run 25–40% lower plasma vitamin C through oxidative depletion, requiring ~35 mg/day more to match non-smokers (Schectman et al., 1989; Lykkesfeldt et al., 2000)."),
+     "Smokers run 25-40% lower plasma vitamin C through oxidative depletion, requiring ~35 mg/day more to match non-smokers (Schectman et al., 1989; Lykkesfeldt et al., 2000)."),
     ("alcohol_consumption", 0.30, 0.24, "Anemia, Scurvy (Rickets_Osteomalacia, Night_Blindness)",
      "Heavy alcohol use impairs absorption and metabolism of folate, B12, vitamin C, vitamin D and vitamin A simultaneously (Lieber, 2003; Clugston & Blaner, 2012)."),
     ("exercise_level", 0.10, 0.24, "Healthy vs not-Healthy",
@@ -442,7 +445,7 @@ target_insights = """
 Looking up the definitions of the diseases on Wikipedia be find the following associations:
 
 - Rickets Osteomalacia is associated with Vitamin D deficiency.
-- Anemia is associated with Iron and Vitamin B12 deficiency.
+- Anemia is associated with Hemoglobin levels, iron and Vitamin B12 deficiency.
 - Scurvy is associated with Vitamin C deficiency.
 - Night Blindness is associated with Vitamin A deficiency.
 """
@@ -504,6 +507,35 @@ def display_categorical_mix(feature_name, top_n=None):
         print(f"{diagnosis} patients (n={total}) have " + ", ".join(parts) + ".")
 
 
+def multiline_n_axis():
+    return alt.Axis(
+        labelExpr="split(datum.label, '|')",
+        labelLineHeight=11,
+    )
+
+
+numeric_axis_titles = {
+    "age": "Age (years)",
+    "bmi": "BMI (kg/m^2)",
+    "vitamin_a_intake": "Vitamin A intake (% RDA)",
+    "vitamin_c_intake": "Vitamin C intake (% RDA)",
+    "vitamin_d_intake": "Vitamin D intake (% RDA)",
+    "vitamin_e_intake": "Vitamin E intake (% RDA)",
+    "vitamin_b12_intake": "Vitamin B12 intake (% RDA)",
+    "folate_intake": "Folate intake (% RDA)",
+    "calcium_intake": "Calcium intake (% RDA)",
+    "iron_intake": "Iron intake (% RDA)",
+    "hemoglobin_levels": "Hemoglobin (g/dL)",
+    "serum_vitamin_d": "Serum vitamin D (ng/mL)",
+    "serum_vitamin_b12": "Serum vitamin B12 (pg/mL)",
+    "serum_folate": "Serum folate (ng/mL)",
+}
+
+
+def numeric_axis_title(feature_name):
+    return numeric_axis_titles.get(feature_name, feature_name)
+
+
 def plot_symptom_prevalence(symptom_features, title):
     """Heatmap of symptom prevalence: x = symptom, y = diagnosis, colour = mean presence rate."""
     symptom_rates = (
@@ -517,6 +549,34 @@ def plot_symptom_prevalence(symptom_features, title):
         .mean()
         .reset_index()
     )
+    symptom_counts = (
+        df.melt(
+            id_vars=[target_name],
+            value_vars=symptom_features,
+            var_name="symptom",
+            value_name="present",
+        )
+        .groupby([target_name, "symptom"])["present"]
+        .agg(present_count="sum", diagnosis_total="size")
+        .reset_index()
+    )
+    symptom_rates = symptom_rates.merge(symptom_counts, on=[target_name, "symptom"])
+    symptom_rates["symptom_total"] = symptom_rates.groupby("symptom")["present_count"].transform("sum")
+    symptom_rates["symptom_label"] = (
+        symptom_rates["symptom"].astype(str) + "|n=" +
+        symptom_rates["symptom_total"].astype(int).map(lambda x: f"{x:,}")
+    )
+    symptom_rates["diagnosis_label"] = (
+        symptom_rates[target_name].astype(str) + "|n=" +
+        symptom_rates["diagnosis_total"].astype(int).map(lambda x: f"{x:,}")
+    )
+    diag_to_label = dict(zip(symptom_rates[target_name], symptom_rates["diagnosis_label"]))
+    diagnosis_order_lbl = [diag_to_label[v] for v in diagnosis_order if v in diag_to_label]
+    symptom_order_lbl = (
+        symptom_rates[["symptom", "symptom_label"]]
+        .drop_duplicates()["symptom_label"]
+        .tolist()
+    )
 
     display(symptom_rates.pivot(index="symptom", columns=target_name, values="present").round(3))
 
@@ -524,12 +584,22 @@ def plot_symptom_prevalence(symptom_features, title):
         alt.Chart(symptom_rates)
         .mark_rect()
         .encode(
-            x=alt.X(f"{target_name}:N", sort=diagnosis_order, title="Disease diagnosis"),
-            y=alt.Y("symptom:N", title="Symptom"),
-            color=alt.Color("present:Q", title="Rate", scale=alt.Scale(scheme="oranges")),
+            x=alt.X("diagnosis_label:N", sort=diagnosis_order_lbl,
+                    title="Disease diagnosis", axis=multiline_n_axis()),
+            y=alt.Y("symptom_label:N", sort=symptom_order_lbl,
+                    title="Symptom", axis=multiline_n_axis()),
+            color=alt.Color(
+                "present:Q",
+                title="Rate",
+                scale=alt.Scale(scheme="oranges"),
+                legend=alt.Legend(format=".0%"),
+            ),
             tooltip=[
                 alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
                 alt.Tooltip("symptom:N", title="Symptom"),
+                alt.Tooltip("present_count:Q", title="Present count", format=","),
+                alt.Tooltip("symptom_total:Q", title="Symptom total", format=","),
+                alt.Tooltip("diagnosis_total:Q", title="Diagnosis total", format=","),
                 alt.Tooltip("present:Q", title="Rate", format=".1%"),
             ],
         )
@@ -553,19 +623,20 @@ def plot_data_quality(features, title):
         if n_valid < n:
             any_not_valid = True
         records.extend([
-            {"feature": feat, "status": "valid",    "sort_key": 0, "share": n_valid    / n},
-            {"feature": feat, "status": "missing",  "sort_key": 1, "share": n_missing  / n},
-            {"feature": feat, "status": "negative", "sort_key": 2, "share": n_negative / n},
+            {"feature": feat, "feature_label": f"{feat}|n={n:,}", "status": "valid",    "sort_key": 0, "count": n_valid,    "total": n, "share": n_valid    / n},
+            {"feature": feat, "feature_label": f"{feat}|n={n:,}", "status": "missing",  "sort_key": 1, "count": n_missing,  "total": n, "share": n_missing  / n},
+            {"feature": feat, "feature_label": f"{feat}|n={n:,}", "status": "negative", "sort_key": 2, "count": n_negative, "total": n, "share": n_negative / n},
         ])
 
     if any_not_valid:
         quality_df = pd.DataFrame(records)
+        feature_sort = [f"{feat}|n={len(df):,}" for feat in features]
 
         chart = (
             alt.Chart(quality_df)
             .mark_bar()
             .encode(
-                y=alt.Y("feature:N", title=None, sort=features),
+                y=alt.Y("feature_label:N", title=None, sort=feature_sort, axis=multiline_n_axis()),
                 x=alt.X(
                     "share:Q",
                     stack=True,
@@ -585,6 +656,8 @@ def plot_data_quality(features, title):
                 tooltip=[
                     alt.Tooltip("feature:N", title="Feature"),
                     alt.Tooltip("status:N", title="Status"),
+                    alt.Tooltip("count:Q", title="Count", format=","),
+                    alt.Tooltip("total:Q", title="Total rows", format=","),
                     alt.Tooltip("share:Q", title="Share", format=".2%"),
                 ],
             )
@@ -592,7 +665,7 @@ def plot_data_quality(features, title):
         )
         display(chart)
     else:
-        print("No missing or negative values found in the selected features.")
+        print(f"No missing or negative values found in the selected features (n={len(df):,} rows per feature).")
 
 
 def plot_numeric_per_disease(features, title, bandwidth_factor=0.3):
@@ -632,7 +705,7 @@ def plot_numeric_per_disease(features, title, bandwidth_factor=0.3):
                 .mark_area(opacity=0.5, color=color,
                            line={"color": color, "strokeWidth": 1.5})
                 .encode(
-                    x=alt.X("value:Q", title="Value"),
+                    x=alt.X("value:Q", title=numeric_axis_title(feat)),
                     y=alt.Y("density:Q", axis=None),
                 )
             )
@@ -791,6 +864,7 @@ def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
     counts = combined.groupby([feature_name, target_name]).size().reset_index(name="count")
     cat_totals = combined.groupby(feature_name).size().reset_index(name="cat_total")
     counts = counts.merge(cat_totals, on=feature_name)
+    counts["diagnosis_total"] = counts.groupby(target_name)["count"].transform("sum")
     counts["share"] = counts["count"] / counts["cat_total"]
 
     # Overall disease prevalence computed on the full dataset (not filtered by top_n)
@@ -799,19 +873,38 @@ def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
 
     summary = counts.merge(overall, on=target_name)
     summary["deviation"] = summary["share"] - summary["avg_prevalence"]
+    summary["feature_label"] = (
+        summary[feature_name].astype(str) + "|n=" +
+        summary["cat_total"].astype(int).map(lambda x: f"{x:,}")
+    )
+    summary["diagnosis_label"] = (
+        summary[target_name].astype(str) + "|n=" +
+        summary["diagnosis_total"].astype(int).map(lambda x: f"{x:,}")
+    )
 
     sort_order = (
         combined.groupby(feature_name).size()
         .sort_values(ascending=False)
         .index.tolist()
     )
+    feat_to_label = dict(zip(summary[feature_name], summary["feature_label"]))
+    diag_to_label = dict(zip(summary[target_name], summary["diagnosis_label"]))
+    sort_order_lbl = [feat_to_label[v] for v in sort_order if v in feat_to_label]
+    diagnosis_order_lbl = [diag_to_label[v] for v in diagnosis_order if v in diag_to_label]
+
+    multiline_axis = alt.Axis(
+        labelExpr="split(datum.label, '|')",
+        labelLineHeight=11,
+    )
 
     max_abs = float(summary["deviation"].abs().max())
     threshold = max_abs * 0.5  # cells beyond this get white text
 
     xy = dict(
-        x=alt.X(f"{feature_name}:N", sort=sort_order, title=feature_name),
-        y=alt.Y(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
+        x=alt.X("feature_label:N", sort=sort_order_lbl,
+                title=feature_name, axis=multiline_axis),
+        y=alt.Y("diagnosis_label:N", sort=diagnosis_order_lbl,
+                title="Diagnosis", axis=multiline_axis),
     )
     base = alt.Chart(summary)
 
@@ -822,12 +915,14 @@ def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
             title="Deviation\nfrom average",
             scale=alt.Scale(scheme="redblue", domainMid=0,
                             domain=[-max_abs, max_abs]),
+            legend=alt.Legend(format="+.0%"),
         ),
         tooltip=[
             alt.Tooltip(f"{feature_name}:N", title=feature_name),
             alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
-            alt.Tooltip("count:Q", title="Count"),
-            alt.Tooltip("cat_total:Q", title="Category total"),
+            alt.Tooltip("count:Q", title="Count", format=","),
+            alt.Tooltip("cat_total:Q", title="Category total", format=","),
+            alt.Tooltip("diagnosis_total:Q", title="Diagnosis total", format=","),
             alt.Tooltip("share:Q", title="Actual share", format=".1%"),
             alt.Tooltip("avg_prevalence:Q", title="Average prevalence", format=".1%"),
             alt.Tooltip("deviation:Q", title="Deviation", format="+.1%"),
@@ -846,8 +941,8 @@ def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
     ).transform_filter(f"abs(datum.deviation) < {threshold}")
 
     chart = (rect + text_white + text_dark).properties(
-        width=max(45 * len(sort_order), 200),
-        height=160,
+        width=max(60 * len(sort_order_lbl), 220),
+        height=180,
         title=title + ("" if top_n is None else f"  (top {top_n} shown)"),
     )
     display(chart)
@@ -860,6 +955,7 @@ def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
 
 # %%
 feature_1_name = "customer_id, patient_id, phone, other PII"
+df = df_orig.copy()
 
 # First check if there are any duplicated rows in the dataset:
 number_of_duplicates = df.duplicated().sum()
@@ -891,6 +987,8 @@ print("3 sample rows of phone numbers that are shared by two patient_ids. Is it 
 display(shared_phones_df[display_cols].sort_values('phone').head(6).T)
 
 # Result: No, the values differ in every aspect.
+
+df = df_clean
 
 # %%
 feature_1_insights = """
@@ -1147,19 +1245,40 @@ sc_summary = (
 )
 sc_summary["diagnosis_total"] = sc_summary.groupby(target_name)["count"].transform("sum")
 sc_summary["share"] = sc_summary["count"] / sc_summary["diagnosis_total"]
+sc_summary["symptoms_count_total"] = sc_summary.groupby("symptoms_count")["count"].transform("sum")
+sc_summary["symptoms_count_label"] = (
+    sc_summary["symptoms_count"].astype(str) + "|n=" +
+    sc_summary["symptoms_count_total"].astype(int).map(lambda x: f"{x:,}")
+)
+sc_summary["diagnosis_label"] = (
+    sc_summary[target_name].astype(str) + "|n=" +
+    sc_summary["diagnosis_total"].astype(int).map(lambda x: f"{x:,}")
+)
+symptoms_count_order = (
+    sc_summary[["symptoms_count", "symptoms_count_label"]]
+    .drop_duplicates()
+    .sort_values("symptoms_count")["symptoms_count_label"]
+    .tolist()
+)
+diag_to_label = dict(zip(sc_summary[target_name], sc_summary["diagnosis_label"]))
+diagnosis_order_lbl = [diag_to_label[v] for v in diagnosis_order if v in diag_to_label]
 
 symptoms_count_chart = (
     alt.Chart(sc_summary)
     .mark_bar()
     .encode(
-        x=alt.X("symptoms_count:O", title="Number of symptoms"),
+        x=alt.X("symptoms_count_label:O", sort=symptoms_count_order,
+                title="Number of symptoms", axis=multiline_n_axis()),
         y=alt.Y("share:Q", title="Share within diagnosis", axis=alt.Axis(format="%")),
         color=alt.Color(f"{target_name}:N", sort=diagnosis_order, legend=None),
-        column=alt.Column(f"{target_name}:N", sort=diagnosis_order, title=None),
+        column=alt.Column("diagnosis_label:N", sort=diagnosis_order_lbl,
+                          title=None, header=alt.Header(labelExpr="split(datum.label, '|')")),
         tooltip=[
             alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
             alt.Tooltip("symptoms_count:O", title="Symptom count"),
-            alt.Tooltip("count:Q", title="Count"),
+            alt.Tooltip("count:Q", title="Count", format=","),
+            alt.Tooltip("symptoms_count_total:Q", title="Symptom-count total", format=","),
+            alt.Tooltip("diagnosis_total:Q", title="Diagnosis total", format=","),
             alt.Tooltip("share:Q", title="Share", format=".1%"),
         ],
     )
