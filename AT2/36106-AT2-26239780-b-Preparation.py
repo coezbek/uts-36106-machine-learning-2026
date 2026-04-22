@@ -328,20 +328,23 @@ print_tile(size="h3", key='data_cleaning_1_explanations', value=data_cleaning_1_
 for col in features_list_categorical:
     n_na = df_clean[col].isna().sum()
     if n_na > 0:
-        print(f"  {col:<25} filling {n_na} missing values with 'Unknown'")
-    df_clean[col] = df_clean[col].fillna("Unknown").astype(str)
+        print(f"  {col:<25} filling {n_na} NaNs with 'Missing' (distinct from raw 'Unknown')")
+    df_clean[col] = df_clean[col].fillna("Missing").astype(str)
 
 # Sanity check: no more NaNs in categorical columns
+# 'Missing' (was NaN) and 'Unknown' (raw category) are kept as separate levels
 assert df_clean[features_list_categorical].isna().sum().sum() == 0
 
 # %%
 data_cleaning_2_explanations = """
-Issue: several categorical columns (smoking_status, alcohol_consumption, exercise_level, diet_type,
-sun_exposure_type, income_band, latitude_band) contain missing values. Dropping those rows would lose a
-meaningful share of the data, and imputing with the mode would fabricate lifestyle information.
+Issue: every categorical column has missing values encoded in TWO distinct ways in the raw CSV:
+(1) blank/NaN cells and (2) a literal 'Unknown' string. Counts differ substantially between the two
+(e.g. alcohol_consumption: 1,952 NaN vs only 51 'Unknown'), so collapsing them would destroy information.
+Dropping NaN rows is not viable either - alcohol_consumption alone is ~34% blank.
 
-Fix: map every NA in a categorical column to an explicit 'Unknown' level. This keeps every row, preserves the
-missingness signal, and lets the model learn whether 'Unknown' correlates with any diagnosis in its own right.
+Fix: map every NaN to a new 'Missing' level, leaving any raw 'Unknown' values untouched. The model can then
+learn separate effects for 'Missing' and 'Unknown' if they differ (they do - for example alcohol_consumption
+has no 'None'/'Low' level in the raw data, so the 1,952 blanks likely include non-drinkers).
 """
 
 # %%
@@ -413,36 +416,7 @@ senior B12 malabsorption) without having to learn the split themselves.
 print_tile(size="h3", key='feature_engineering_1_explanations', value=feature_engineering_1_explanations)
 
 # %% [markdown]
-# ### C.3 New Feature "bmi_category"
-#
-# BMI affects vitamin D status (volumetric dilution in higher BMI, general malnutrition at low BMI). Binning
-# into standard WHO BMI categories gives models a ready-made non-linear signal.
-
-# %%
-bmi_bins   = [0, 18.5, 25, 30, 100]
-bmi_labels = ["underweight", "normal", "overweight", "obese"]
-df_eng["bmi_category"] = pd.cut(df_eng["bmi"], bins=bmi_bins, labels=bmi_labels, right=False)
-df_eng["bmi_category"] = df_eng["bmi_category"].astype(str).replace({"nan": "Unknown"})
-
-features_list_categorical.append("bmi_category")
-features_list.append("bmi_category")
-
-print(df_eng["bmi_category"].value_counts())
-
-# %%
-feature_engineering_2_explanations = """
-bmi_category bins the continuous BMI into the standard WHO ranges (underweight, normal, overweight, obese).
-Underweight is associated with general malnutrition (elevated deficiency risk of many kinds) and higher BMI
-with reduced serum vitamin D via volumetric dilution - both non-linear effects that this categorical feature
-makes explicit.
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_engineering_2_explanations', value=feature_engineering_2_explanations)
-
-# %% [markdown]
-# ### C.4 New Feature "total_nutrient_intake"
+# ### C.2 New Feature "total_nutrient_intake"
 #
 # An aggregate of all dietary intakes gives a simple "how well-nourished overall" signal that discriminates
 # Healthy patients from any of the deficiency classes, independent of which specific nutrient is lacking.
@@ -460,7 +434,7 @@ features_list.append("total_nutrient_intake")
 print(df_eng.groupby(target_name)["total_nutrient_intake"].describe().round(1))
 
 # %%
-feature_engineering_3_explanations = """
+feature_engineering_2_explanations = """
 total_nutrient_intake sums the eight dietary intake columns into one "overall nourishment" score. Healthy
 patients tend to have higher totals than any of the deficiency groups, so this feature gives linear models an
 easy global signal they can combine with the individual intakes.
@@ -468,7 +442,7 @@ easy global signal they can combine with the individual intakes.
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_engineering_3_explanations', value=feature_engineering_3_explanations)
+print_tile(size="h3", key='feature_engineering_2_explanations', value=feature_engineering_2_explanations)
 
 # %% [markdown]
 # ### C.n Fixing "Negative nutrient intakes"
