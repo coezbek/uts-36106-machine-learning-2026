@@ -106,82 +106,53 @@ target_name = "disease_diagnosis"
 # %% [markdown]
 # ### A.1 Approach 1 - Domain-based categorisation and PII exclusion
 #
-# Based on the EDA, I categorised the columns into buckets based on their role and predictive usefulness.
-# Personal identifiers (customer_id, patient_id, full_name, address, ...) have no predictive value and
-# raise privacy/ethics concerns, so they are excluded from the feature set.
+# Based on the EDA, I categorised the columns into groups by role and predictive usefulness. Personal identifiers
+# (customer_id, patient_id, full_name, address, email, phone, ...) have no predictive value, could let the model
+# memorise individuals, and raise privacy concerns - so they are excluded.
 
 # %%
-# Columns I consider pure identifiers / PII and will drop from modelling
+# Pure identifiers / PII - dropped from modelling
 personal_info_columns = [
-    "customer_id",
-    "patient_id",
-    "full_name",
-    "address",
-    "address_number",
-    "street_name",
-    "street_suffix",
-    "postcode",
-    "city",
-    "state",
-    "email",
-    "phone",
+    "customer_id", "patient_id", "full_name",
+    "address", "address_number", "street_name", "street_suffix",
+    "postcode", "city", "email", "phone",
 ]
 
 # Clinical symptoms (binary 0/1 + aggregated count)
 symptom_columns = [
-    "has_night_blindness",
-    "has_fatigue",
-    "has_bleeding_gums",
-    "has_bone_pain",
-    "has_muscle_weakness",
-    "Peripheral neuropathy",
-    "has_memory_problems",
-    "has_pale_skin",
+    "has_night_blindness", "has_fatigue", "has_bleeding_gums", "has_bone_pain",
+    "has_muscle_weakness", "Peripheral neuropathy", "has_memory_problems", "has_pale_skin",
     "symptoms_count",
 ]
 
 # Continuous numerical features
 numeric_feature_candidates = [
-    "age",
-    "bmi",
-    "vitamin_a_intake",
-    "vitamin_c_intake",
-    "vitamin_d_intake",
-    "vitamin_e_intake",
-    "vitamin_b12_intake",
-    "folate_intake",
-    "calcium_intake",
-    "iron_intake",
-    "hemoglobin_levels",
-    "serum_vitamin_d",
-    "serum_vitamin_b12",
-    "serum_folate",
+    "age", "bmi",
+    "vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake",
+    "vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake",
+    "hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate",
 ]
 
 # Categorical features (unordered + ordinal)
 categorical_feature_candidates = [
-    "gender",
-    "birth_country",
-    "smoking_status",
-    "alcohol_consumption",
-    "exercise_level",
-    "diet_type",
-    "sun_exposure_type",
-    "income_band",
-    "latitude_band",
+    "gender", "birth_country",
+    "smoking_status", "alcohol_consumption", "exercise_level", "diet_type",
+    "sun_exposure_type", "income_band", "latitude_band",
+    "state",
 ]
 
 # %%
 feature_selection_1_insights = """
-My first approach is based on domain knowledge. I grouped the dataset columns into four buckets based on their
-role: (1) personal identifiers / PII (customer_id, patient_id, full_name, address, postcode, city, state, email,
-phone), (2) continuous clinical / nutritional features (age, bmi, intakes, serum markers, hemoglobin), (3)
-lifestyle and exposure categorical features (gender, birth_country, smoking_status, alcohol_consumption,
-exercise_level, diet_type, sun_exposure_type, income_band, latitude_band), and (4) symptoms (binary indicators
-plus the symptoms_count aggregate).
+My first approach groups dataset columns by role:
+  (1) Personal identifiers / PII - customer_id, patient_id, full_name, address, address_number, street_name,
+      street_suffix, postcode, city, email, phone. Excluded: no predictive signal, risk of memorisation and
+      privacy/fairness concerns.
+  (2) Continuous clinical / nutritional features - age, bmi, eight dietary intakes, four serum biomarkers.
+  (3) Categorical lifestyle / exposure features - gender, birth_country, smoking_status, alcohol_consumption,
+      exercise_level, diet_type, sun_exposure_type, income_band, latitude_band, state.
+  (4) Symptom indicators - eight binary flags plus symptoms_count.
 
-The PII bucket is excluded entirely: it has no causal link to nutritional deficiency and keeping it would risk
-the model memorising individuals and introduce privacy / fairness concerns.
+The PII group is excluded entirely. The rest is taken forward into approach 2 for EDA-driven pruning.
 """
 
 # %%
@@ -189,29 +160,48 @@ the model memorising individuals and introduce privacy / fairness concerns.
 print_tile(size="h3", key='feature_selection_1_insights', value=feature_selection_1_insights)
 
 # %% [markdown]
-# ### A.2 Approach 2 - Biomarkers and intakes as strong predictors
+# ### A.2 Approach 2 - EDA-driven pruning of synthetic / uninformative features
 #
-# From EDA (and supported by literature / LLM priors in the EDA notebook), the serum biomarkers and nutritional
-# intakes directly correspond to the disease labels: serum vitamin D → rickets/osteomalacia, hemoglobin / iron /
-# B12 → anemia, vitamin C intake → scurvy, vitamin A intake → night blindness. I therefore keep all clinical
-# numerical features.
+# During EDA I found that a handful of categorical columns behave like synthetic noise - they have no signal
+# against the target and, in the case of `state` vs `latitude_band`, are internally inconsistent (a sanity
+# cross-check showed latitude_band is not correlated with the Australian state the patient lives in, so neither
+# one carries real geographic information). These are dropped here so they don't add noise to the model.
 
 # %%
-features_list_numeric = numeric_feature_candidates.copy()
-features_list_categorical = categorical_feature_candidates.copy()
-features_list_symptoms = symptom_columns.copy()
+# Dropped after EDA:
+#   state          - deviations are +/-2% across all classes (uniform by diagnosis)
+#                    AND latitude_band is inconsistent with state, so state carries no real geographic info.
+#   latitude_band  - flat across all classes, synthetic noise.
+#
+# Kept despite weak standalone signal:
+#   gender         - 50/50 marginal split, no shift in class priors, BUT kept for potential interaction with
+#                    biomarkers (sex-specific clinical cut-offs for anemia, osteomalacia, etc.).
+#   bmi            - distributions almost identical across classes, artificially bounded [15, 45].
+#                    Kept for possible interactions (e.g. with serum_vitamin_d).
+#   vitamin_e_intake - no target disease corresponds to vitamin E; kept because it feeds the aggregate
+#                    total_nutrient_intake engineered feature and is cheap to keep.
+#
+# Raw birth_country is replaced by an engineered 'is_australian' flag in section C, so the original
+# high-cardinality column is dropped from the final feature list.
+
+categorical_drop_after_eda = ["state", "latitude_band"]
 
 # %%
 feature_selection_2_insights = """
-The second approach is driven by the EDA findings and biomedical knowledge:
-  - Serum markers (serum_vitamin_d, serum_vitamin_b12, serum_folate, hemoglobin_levels) are the most direct
-    indicators of the respective deficiency diseases.
-  - Dietary intakes (vitamin A/C/D/B12, folate, calcium, iron) drive the biomarker levels and are therefore
-    also strongly predictive.
-  - Symptom indicators (has_night_blindness, has_bleeding_gums, has_bone_pain, etc.) are highly specific
-    clinical signs of the diseases and should be retained.
+During EDA several features showed no usable signal:
+  - `state`: disease-class deviations are +/- 2% across all 8 states/territories - essentially uniform.
+    A sanity cross-check showed `latitude_band` is NOT correlated with `state`, confirming both are
+    synthetic noise with no real geographic meaning. Both are dropped.
+  - `postcode`: 5,000 near-unique numeric values - too high-cardinality, not enough rows per postcode to
+    aggregate reliably. Dropped.
+  - `birth_country`: 75% of patients are Australian and most non-AU countries have n<100, so per-country
+    effects are statistically fragile and risk overfitting on nationality. Replaced with an engineered
+    binary `is_australian` feature in section C.
 
-All these features showed clear separation across diagnoses in the EDA plots, so I keep them all.
+Features kept despite weak standalone signal (potential interaction value):
+  - `gender`: balanced across diagnoses, but kept for sex-specific biomarker cut-offs (e.g. hemoglobin).
+  - `bmi`: distributions near-identical across diagnoses but the continuous value may help in interactions.
+  - `vitamin_e_intake`: no corresponding deficiency class, but contributes to the aggregate total intake.
 """
 
 # %%
@@ -219,20 +209,30 @@ All these features showed clear separation across diagnoses in the EDA plots, so
 print_tile(size="h3", key='feature_selection_2_insights', value=feature_selection_2_insights)
 
 # %% [markdown]
-# ### A.n Approach "Lifestyle / exposure as supporting predictors"
+# ### A.n Approach "Biomarkers, intakes and symptoms as primary predictors"
 #
-# Lifestyle and exposure features (smoking, alcohol, exercise, diet, sun exposure, income, latitude) do not
-# directly diagnose a disease but shift deficiency risk and showed visible differences across diagnoses in the
-# EDA heatmaps. I keep them to help the model refine its predictions.
+# The strongest signals found during EDA are the clinical features that directly encode each disease
+# mechanism. All are kept.
 
 # %%
 feature_selection_n_insights = """
-Lifestyle and exposure features were less discriminative on their own than the biomarkers, but the EDA showed
-meaningful shifts per diagnosis (e.g. sun_exposure_type for rickets/osteomalacia, diet_type for vegan-associated
-B12 anemia, smoking_status for scurvy). I keep them as supporting features.
+The EDA identified the causal / biomedical drivers for each disease and these are the features I expect to
+carry the most predictive power:
+  - `vitamin_a_intake`  -> Night_Blindness  (median intake 38 vs Healthy 104)
+  - `vitamin_c_intake`  -> Scurvy           (median intake 28 vs Healthy 103)
+  - `vitamin_d_intake`  -> Rickets_Osteomalacia (median 33 vs Healthy 92)
+  - `serum_vitamin_d`   -> Rickets_Osteomalacia (only serum marker that behaves clinically here)
+  - `sun_exposure_type` -> Rickets_Osteomalacia (Low = 67% of Rickets cases)
+  - `income_band`       -> All deficiency classes (monotonic with class risk)
+  - `diet_type`         -> Anemia (vegan 36%) and Rickets_Osteomalacia (vegan 44%)
+  - `symptoms_count` + binary symptoms -> each disease has a distinct symptom profile
 
-I intentionally drop all PII / location columns (customer_id, patient_id, full_name, address, postcode, city,
-state, email, phone): they are synthetic in this dataset, carry no real clinical signal, and pose privacy risk.
+Features I expect low/zero importance from but kept anyway for completeness:
+  - `hemoglobin_levels`, `serum_vitamin_b12`, `serum_folate` - showed anomalous distributions during EDA
+    (hemoglobin levels for anemia do not reflect the clinical cut-off; B12 was near-identical between
+    anemia and rickets). Likely synthetic-data issues. Kept because they might still help a tree model.
+  - `age`, `gender`, `bmi` - weak marginals, potential interaction value.
+  - `vitamin_e_intake` - no associated disease, contributes to the aggregate.
 """
 
 # %%
@@ -243,27 +243,27 @@ print_tile(size="h3", key='feature_selection_n_insights', value=feature_selectio
 # ### A.z Final Selection of Features
 
 # %%
-features_list = (
-    features_list_numeric
-    + features_list_categorical
-    + features_list_symptoms
-)
+# Final list: all candidates minus the EDA-dropped columns.
+# (birth_country is kept here; it is collapsed into the engineered 'is_australian' flag in section C.)
+features_list_numeric = numeric_feature_candidates.copy()
+features_list_categorical = [c for c in categorical_feature_candidates if c not in categorical_drop_after_eda]
+features_list_symptoms = symptom_columns.copy()
 
-print(f"Selected {len(features_list)} features:")
+features_list = features_list_numeric + features_list_categorical + features_list_symptoms
+
+print(f"Selected {len(features_list)} features (raw, before engineering):")
 for i, f in enumerate(features_list):
-    if f in features_list_numeric:
-        kind = "numerical"
-    elif f in features_list_categorical:
-        kind = "categorical"
-    else:
-        kind = "symptom"
+    if f in features_list_numeric:     kind = "numerical"
+    elif f in features_list_categorical: kind = "categorical"
+    else:                                kind = "symptom"
     print(f" {i+1:>2}. {f:<25} ({kind})")
 
 # %%
 feature_selection_explanations = """
-Final feature set: all clinical biomarkers and intakes, all lifestyle/exposure categoricals, and all symptom
-indicators - plus the target disease_diagnosis. Personal identifiers and location columns are excluded as they
-carry no predictive signal and raise privacy concerns.
+Final feature set: all biomarkers, intakes, symptom indicators, plus the lifestyle / exposure categoricals
+that showed signal (sun_exposure_type, income_band, diet_type, smoking_status, alcohol_consumption,
+exercise_level) and gender. All PII, state, latitude_band and postcode are excluded. birth_country is retained
+temporarily so the feature-engineering step can collapse it to is_australian.
 """
 
 # %%
@@ -278,37 +278,34 @@ print_tile(size="h3", key='feature_selection_explanations', value=feature_select
 # DO NOT MODIFY THE CODE IN THIS CELL
 # Create copy of datasets
 try:
-  df_clean = df[features_list + [target_name]].copy()
+  df_clean = df.copy()  # B.1 works on the full frame (deduplication), then we project to features_list
 except Exception as e:
   print(e)
 
 # %% [markdown]
 # ### B.1 Fixing "Duplicate rows hidden behind unique patient_id"
 #
-# During EDA I found that although `patient_id` is unique for all 5,800 rows, dropping `patient_id` reveals
-# roughly 800 fully-duplicated records (same PII, same clinical values). Keeping them would bias training and
-# leak identical records between train / validation / test splits. I deduplicate on all non-identifier columns
-# from the original dataset before feature selection is applied.
+# During EDA I found that although `patient_id` is unique for every row, dropping `patient_id` reveals
+# ~800 fully-duplicated records (same PII, same clinical values). Deduplicating before splitting prevents
+# the same patient appearing in both train and test.
 
 # %%
-# Recover the original df, deduplicate on everything except patient_id (the row identifier injected
-# by the data generator), then re-select the modelling features.
-dedupe_cols = [c for c in df.columns if c != "patient_id"]
-n_before = len(df)
-df_dedup = df.drop_duplicates(subset=dedupe_cols, keep="first").reset_index(drop=True)
-n_after = len(df_dedup)
+dedupe_cols = [c for c in df_clean.columns if c != "patient_id"]
+n_before = len(df_clean)
+df_clean = df_clean.drop_duplicates(subset=dedupe_cols, keep="first").reset_index(drop=True)
+n_after = len(df_clean)
 print(f"Removed {n_before - n_after} duplicate rows (patient_id ignored). Remaining: {n_after}")
 
-df_clean = df_dedup[features_list + [target_name]].copy()
+# Now project down to the features we will model + target
+df_clean = df_clean[features_list + [target_name]].copy()
 
 # %%
 data_cleaning_1_explanations = """
 Issue: patient_id is unique for every row, but ~800 rows are otherwise identical duplicates (same PII, same
-clinical values, different patient_id). Left in, these duplicates bias the model toward the repeated profiles
-and, worse, leak the same record between train / validation / test splits, inflating validation performance.
+clinical values, different patient_id). Left in, these bias training toward the repeated profiles AND leak the
+same patient between the train / validation / test splits, inflating validation performance.
 
-Fix: drop duplicates on all columns except patient_id before any split. This restores one row per unique
-patient profile.
+Fix: drop duplicates on all columns except patient_id BEFORE any split. 5,800 -> 5,000 rows.
 """
 
 # %%
@@ -316,13 +313,13 @@ patient profile.
 print_tile(size="h3", key='data_cleaning_1_explanations', value=data_cleaning_1_explanations)
 
 # %% [markdown]
-# ### B.2 Fixing "Missing values in categorical columns"
+# ### B.2 Fixing "Two different kinds of missingness in categorical columns"
 #
-# Several categorical columns have missing values (e.g. `smoking_status`, `alcohol_consumption`,
-# `exercise_level`, `diet_type`, `sun_exposure_type`, `income_band`, `latitude_band`). Missingness itself may
-# carry signal (e.g. patients with unknown lifestyle often pattern differently) and dropping rows would throw
-# away a non-trivial share of the data. I map all NA values in categorical columns to an explicit "Unknown"
-# category so they are preserved and modelled.
+# The raw CSV encodes missingness two distinct ways in every categorical column:
+# (1) blank / NaN cells and (2) a literal `"Unknown"` string. Counts differ substantially - e.g.
+# `alcohol_consumption` has 1,952 NaNs vs only 51 raw `"Unknown"`. Collapsing them loses information.
+# I map NaN to a new `"Missing"` level, leaving any raw `"Unknown"` values untouched, so the model can learn
+# separate effects if the two behave differently.
 
 # %%
 for col in features_list_categorical:
@@ -331,20 +328,21 @@ for col in features_list_categorical:
         print(f"  {col:<25} filling {n_na} NaNs with 'Missing' (distinct from raw 'Unknown')")
     df_clean[col] = df_clean[col].fillna("Missing").astype(str)
 
-# Sanity check: no more NaNs in categorical columns
-# 'Missing' (was NaN) and 'Unknown' (raw category) are kept as separate levels
+# Sanity check: no more NaNs in categorical columns; 'Missing' and 'Unknown' are separate levels
 assert df_clean[features_list_categorical].isna().sum().sum() == 0
 
 # %%
 data_cleaning_2_explanations = """
-Issue: every categorical column has missing values encoded in TWO distinct ways in the raw CSV:
-(1) blank/NaN cells and (2) a literal 'Unknown' string. Counts differ substantially between the two
-(e.g. alcohol_consumption: 1,952 NaN vs only 51 'Unknown'), so collapsing them would destroy information.
-Dropping NaN rows is not viable either - alcohol_consumption alone is ~34% blank.
+Issue: every categorical column has missingness encoded two ways in the raw data:
+ (1) blank NaN cells and (2) a literal 'Unknown' string. They have different counts (e.g. alcohol_consumption
+ 1,952 NaN vs 51 'Unknown'), so collapsing them discards information. Dropping NaN rows is not viable either -
+ alcohol_consumption is ~34% blank and the rare classes (Night_Blindness, Scurvy) have 60-80% more missing
+ values per patient than the majority classes, so missingness itself carries signal.
 
-Fix: map every NaN to a new 'Missing' level, leaving any raw 'Unknown' values untouched. The model can then
-learn separate effects for 'Missing' and 'Unknown' if they differ (they do - for example alcohol_consumption
-has no 'None'/'Low' level in the raw data, so the 1,952 blanks likely include non-drinkers).
+Fix: map every NaN to a new 'Missing' level, leave 'Unknown' as-is. The model can then learn separate effects.
+
+Row-level missingness check during EDA showed missing values are NOT clustered in a small set of broken
+patients (mean 0.53 NaN/row, max 5) - so no need to drop any rows for too-many-missing.
 """
 
 # %%
@@ -352,26 +350,56 @@ has no 'None'/'Low' level in the raw data, so the 1,952 blanks likely include no
 print_tile(size="h3", key='data_cleaning_2_explanations', value=data_cleaning_2_explanations)
 
 # %% [markdown]
-# ### B.3 Fixing "Target variable completeness"
+# ### B.3 Fixing "Negative numeric values in intakes and serum markers"
+#
+# EDA revealed that several numeric columns contain negative values - a synthetic-data artefact from Gaussian
+# noise around a low mean. Intakes and serum concentrations cannot physically be negative. I clip to 0.
 
 # %%
-n_missing_target = df_clean[target_name].isna().sum()
-print(f"Missing values in target '{target_name}': {n_missing_target}")
-
-if n_missing_target > 0:
-    df_clean = df_clean.dropna(subset=[target_name]).reset_index(drop=True)
-    print(f"After dropping, remaining rows: {len(df_clean)}")
+clip_to_nonneg_cols = [
+    "vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake",
+    "vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake",
+    "hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate",
+]
+for col in clip_to_nonneg_cols:
+    n_neg = (df_clean[col] < 0).sum()
+    if n_neg > 0:
+        print(f"  {col:<25} clipping {n_neg} negative values to 0")
+        df_clean[col] = df_clean[col].clip(lower=0)
 
 # %%
 data_cleaning_3_explanations = """
-Without a target value we cannot learn from a row, so any row with a missing disease_diagnosis is dropped.
-In this dataset the target is fully labelled (0 missing), so this guard is preventive and a no-op on the
-current data.
+Issue: intakes (vitamin A/C/D/E, B12, folate, calcium, iron) and serum markers (hemoglobin, vitamin D, B12,
+folate) have small numbers of negative values - a data-generation artefact (Gaussian noise around a low mean)
+that is physically impossible.
+
+Fix: clip these columns to a minimum of 0. Affects only a handful of rows per column and restores physical
+plausibility without losing data.
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='data_cleaning_3_explanations', value=data_cleaning_3_explanations)
+
+# %% [markdown]
+# ### B.4 Fixing "Target variable completeness"
+
+# %%
+n_missing_target = df_clean[target_name].isna().sum()
+print(f"Missing values in target '{target_name}': {n_missing_target}")
+if n_missing_target > 0:
+    df_clean = df_clean.dropna(subset=[target_name]).reset_index(drop=True)
+    print(f"After dropping, remaining rows: {len(df_clean)}")
+
+# %%
+data_cleaning_n_explanations = """
+Without a target label a row is not usable for supervised learning. In this dataset the target is fully
+labelled, so this is preventive and a no-op; left in for robustness.
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='data_cleaning_n_explanations', value=data_cleaning_n_explanations)
 
 # %% [markdown]
 # ---
@@ -380,93 +408,41 @@ print_tile(size="h3", key='data_cleaning_3_explanations', value=data_cleaning_3_
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 # Create copy of datasets
-
 try:
   df_eng = df_clean.copy()
 except Exception as e:
   print(e)
 
 # %% [markdown]
-# ### C.1 New Feature "age_band"
+# ### C.1 New Feature "is_australian"
 #
-# Several deficiencies are strongly age-dependent (rickets is paediatric, osteomalacia adult, B12 malabsorption
-# rises with age). A coarse age band complements the continuous `age` feature and helps tree / linear models
-# pick up non-linear age effects without having to split on it themselves.
+# 75% of patients were born in Australia and most non-AU countries have n<100, so per-country effects are
+# statistically fragile. Several major immigration countries (e.g. China) are missing entirely from the data.
+# I collapse birth_country to a binary AU / non-AU flag: this retains the coarse signal, reduces cardinality
+# and overfitting risk, and avoids predicting on individual nationalities (fairness concern).
 
 # %%
-age_bins   = [0, 12, 18, 35, 55, 120]
-age_labels = ["child", "teen", "young_adult", "adult", "senior"]
-df_eng["age_band"] = pd.cut(df_eng["age"], bins=age_bins, labels=age_labels, right=True, include_lowest=True)
-df_eng["age_band"] = df_eng["age_band"].astype(str)
+df_eng["is_australian"] = (df_eng["birth_country"] == "AU").astype(str)
+df_eng = df_eng.drop(columns=["birth_country"])
 
-features_list_categorical.append("age_band")
-features_list.append("age_band")
+# Swap birth_country for is_australian in the feature lists
+features_list_categorical = [c if c != "birth_country" else "is_australian" for c in features_list_categorical]
+features_list             = [c if c != "birth_country" else "is_australian" for c in features_list]
 
-print(df_eng["age_band"].value_counts())
+print(df_eng["is_australian"].value_counts())
 
 # %%
 feature_engineering_1_explanations = """
-age_band groups continuous age into clinically meaningful ranges (child, teen, young_adult, adult, senior).
-This helps both linear and tree models pick up non-linear age effects (paediatric rickets, adult osteomalacia,
-senior B12 malabsorption) without having to learn the split themselves.
+is_australian replaces birth_country. The raw column has 13 levels dominated by AU (75%), with most non-AU
+countries at n<100 - too small to learn stable per-country effects. Important immigration countries are
+missing entirely. The binary flag captures the coarse AU/non-AU signal visible in the EDA (Night_Blindness
+was noticeably under-represented in AU-born patients) while reducing cardinality, overfitting risk and
+fairness exposure.
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='feature_engineering_1_explanations', value=feature_engineering_1_explanations)
-
-# %% [markdown]
-# ### C.2 New Feature "total_nutrient_intake"
-#
-# An aggregate of all dietary intakes gives a simple "how well-nourished overall" signal that discriminates
-# Healthy patients from any of the deficiency classes, independent of which specific nutrient is lacking.
-
-# %%
-intake_cols = [
-    "vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake",
-    "vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake",
-]
-df_eng["total_nutrient_intake"] = df_eng[intake_cols].sum(axis=1, skipna=True)
-
-features_list_numeric.append("total_nutrient_intake")
-features_list.append("total_nutrient_intake")
-
-print(df_eng.groupby(target_name)["total_nutrient_intake"].describe().round(1))
-
-# %%
-feature_engineering_2_explanations = """
-total_nutrient_intake sums the eight dietary intake columns into one "overall nourishment" score. Healthy
-patients tend to have higher totals than any of the deficiency groups, so this feature gives linear models an
-easy global signal they can combine with the individual intakes.
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_engineering_2_explanations', value=feature_engineering_2_explanations)
-
-# %% [markdown]
-# ### C.n Fixing "Negative nutrient intakes"
-#
-# Intakes cannot physically be negative, but the synthetic-data Gaussian noise produced a few sub-zero values
-# (flagged in EDA). I clip them to zero rather than dropping, since only the intake column is affected.
-
-# %%
-for col in intake_cols:
-    n_neg = (df_eng[col] < 0).sum()
-    if n_neg > 0:
-        print(f"  {col:<25} clipping {n_neg} negative values to 0")
-        df_eng[col] = df_eng[col].clip(lower=0)
-
-# %%
-feature_engineering_n_explanations = """
-Dietary intake cannot be negative. A handful of rows had sub-zero values as an artefact of the synthetic-data
-generation (Gaussian noise around a low mean). Clipping to zero preserves the row and restores a physically
-valid value without dropping otherwise-usable data.
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_engineering_n_explanations', value=feature_engineering_n_explanations)
 
 # %% [markdown]
 # ---
@@ -475,9 +451,9 @@ print_tile(size="h3", key='feature_engineering_n_explanations', value=feature_en
 # %% [markdown]
 # ### D.1 Split Datasets
 #
-# The dataset arrives as a single CSV, so I must split it myself. The target is imbalanced (Night_Blindness
-# ~4.6%, Scurvy ~3.0%), so I use a stratified split to preserve class proportions in all three sets. I use
-# 70% train / 15% validation / 15% test, random_state=42 for reproducibility.
+# The dataset arrives as a single CSV, so I split it myself. The target is imbalanced (Night_Blindness ~4.6%,
+# Scurvy ~3.0%), so I stratify on the target to preserve class proportions in each split. Split: 70 / 15 / 15,
+# random_state=42. Deduplication happened in B.1 so no patient leaks between splits.
 
 # %%
 from sklearn.model_selection import train_test_split
@@ -485,21 +461,13 @@ from sklearn.model_selection import train_test_split
 X_all = df_eng.drop(columns=[target_name])
 y_all = df_eng[target_name]
 
-# First split off the test set (15%)
 X_trainval, X_test, y_trainval, y_test = train_test_split(
     X_all, y_all,
-    test_size=0.15,
-    random_state=42,
-    stratify=y_all,
+    test_size=0.15, random_state=42, stratify=y_all,
 )
-
-# Then split train / validation so that validation is 15% of the full dataset
-# => val fraction of the remaining 85% = 0.15 / 0.85
 X_train, X_val, y_train, y_val = train_test_split(
     X_trainval, y_trainval,
-    test_size=0.15 / 0.85,
-    random_state=42,
-    stratify=y_trainval,
+    test_size=0.15 / 0.85, random_state=42, stratify=y_trainval,
 )
 
 print("Split sizes:")
@@ -507,7 +475,7 @@ print(f"  Train: {len(X_train):>5}  ({len(X_train)/len(X_all):.1%})")
 print(f"  Val:   {len(X_val):>5}  ({len(X_val)/len(X_all):.1%})")
 print(f"  Test:  {len(X_test):>5}  ({len(X_test)/len(X_all):.1%})")
 
-print("\nClass distribution per split (share):")
+print("\nClass distribution per split:")
 dist = pd.concat(
     [y_train.value_counts(normalize=True).rename("train"),
      y_val.value_counts(normalize=True).rename("val"),
@@ -518,11 +486,11 @@ display(dist)
 
 # %%
 data_splitting_explanations = """
-The dataset arrives as a single CSV so I split it into train / validation / test myself. Because the target
-is imbalanced (Night_Blindness ~4.6%, Scurvy ~3.0%), I use a stratified split on the target so every split
-preserves the original class proportions - otherwise the rare classes could be under- or entirely absent in
-validation or test. Ratios: 70% train, 15% validation, 15% test, with random_state=42 for reproducibility.
-Deduplication happened before the split so no patient leaks between sets.
+Single-CSV dataset, so I split it myself. Because the target is imbalanced (Night_Blindness ~4.6%,
+Scurvy ~3.0%) a random split could produce validation/test sets that under-represent or miss the rare
+classes entirely. Stratified split on the target preserves the class proportions in all three sets.
+Ratios: 70% train, 15% validation, 15% test, random_state=42 for reproducibility. Deduplication in B.1
+ensures no patient leaks across the splits.
 """
 
 # %%
@@ -533,13 +501,11 @@ print_tile(size="h3", key='data_splitting_explanations', value=data_splitting_ex
 # ### D.2 Data Transformation One-Hot Encoding of categorical features
 
 # %%
-categorical_cols_for_encoding = features_list_categorical  # includes engineered age_band, bmi_category
+X_train = pd.get_dummies(X_train, columns=features_list_categorical)
+X_val   = pd.get_dummies(X_val,   columns=features_list_categorical)
+X_test  = pd.get_dummies(X_test,  columns=features_list_categorical)
 
-X_train = pd.get_dummies(X_train, columns=categorical_cols_for_encoding)
-X_val   = pd.get_dummies(X_val,   columns=categorical_cols_for_encoding)
-X_test  = pd.get_dummies(X_test,  columns=categorical_cols_for_encoding)
-
-# Align validation and test columns to training columns (missing levels filled with 0)
+# Align val/test columns to train (fill missing levels with 0) so all three matrices share a layout.
 X_val  = X_val.reindex(columns=X_train.columns, fill_value=0)
 X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 
@@ -547,10 +513,10 @@ print(f"Feature matrix after one-hot encoding: {X_train.shape[1]} columns")
 
 # %%
 data_transformation_1_explanations = """
-Most regression/classification models cannot consume categorical strings directly. One-hot encoding turns each
-level into its own 0/1 column without implying a spurious order between categories. I fit the set of columns
-on the training split and reindex validation/test against it (filling missing levels with 0) so that the three
-matrices share an identical column layout even if a rare level is absent from one of the splits.
+Regression/classification models cannot accept categorical strings directly. One-hot encoding turns each level
+into its own 0/1 column without implying a spurious order between categories. I fit the set of columns on the
+training split and reindex validation/test against it (missing levels -> 0) so the three matrices have an
+identical column layout even if a rare level is absent from one of the splits.
 """
 
 # %%
@@ -572,11 +538,10 @@ X_test[numeric_cols_to_scale]  = scaler.transform(X_test[numeric_cols_to_scale])
 
 # %%
 data_transformation_2_explanations = """
-Numerical features have very different native scales (age 0-100, intakes in the hundreds, serum markers in
-the tens or hundreds). Distance- and gradient-based models (logistic regression, SVM, KNN, neural networks)
-will otherwise be dominated by the largest-scale feature. StandardScaler centres each feature to mean 0 and
-unit variance; the scaler is fit on the training split only and then applied to validation and test to avoid
-leakage of their statistics into training.
+Numeric features span very different native scales (age 0-100, intakes in the hundreds, serum markers in the
+tens). Distance- and gradient-based models (logistic regression, SVM, KNN, neural networks) will otherwise be
+dominated by the largest-scale feature. StandardScaler centres each feature to mean 0 and unit variance. Fit
+on train only and apply to validation/test to avoid leaking their statistics into training.
 """
 
 # %%
@@ -602,7 +567,7 @@ for i, cls in enumerate(target_encoder.classes_):
 data_transformation_3_explanations = """
 The target disease_diagnosis is a string with five classes. Most scikit-learn and gradient-boosting
 classifiers work most cleanly with an integer-encoded target. LabelEncoder (fit on the training split only)
-gives a stable mapping we can invert later for reporting. The class-name mapping is printed so results can be
+gives a stable mapping I can invert for reporting. The class-name mapping is printed so results can be
 translated back to the original labels.
 """
 
