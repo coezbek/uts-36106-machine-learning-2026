@@ -324,6 +324,110 @@ for disease in df[target_name].dropna().unique():
         print(f"Error retrieving definition: {e}")
     print()
 
+# %% [markdown]
+# Ask various LLMs to give us insights about which feature are correlated most strongly with the target variable and why:
+
+# %%
+import pandas as pd
+
+# Effect-size priors for nutritional deficiency multi-class classification.
+# Two LLM-derived clinical priors compared side-by-side.
+#   Claude Opus 4.7 — released 16 Apr 2026, knowledge cutoff Jan 2026
+#   GPT-5.4 Thinking — released 5 Mar 2026, knowledge cutoff Aug 2025
+
+rows = [
+    # (feature, claude_4_7, gpt_5_4, primary_class, rationale_with_apa_citations)
+    ("age", 0.40, 0.35, "Rickets_Osteomalacia, Anemia",
+     "Lifecycle effects: rickets is paediatric, osteomalacia adult, B12 malabsorption rises with age, and elderly malnutrition raises scurvy risk (Tucker, 2016)."),
+    ("gender", 0.25, 0.22, "Anemia",
+     "Menstruating and pregnant women have substantially elevated iron-deficiency anemia risk (Camaschella, 2015; World Health Organization, 2011)."),
+    ("birth_country", 0.15, 0.16, "Context-dependent (Rickets_Osteomalacia, Night_Blindness)",
+     "Proxies diet, fortification regimes, skin pigmentation and pre-migration deficiency burden; indirect and a fairness risk (World Health Organization, 2009)."),
+    ("australian_state", 0.10, 0.14, "Rickets_Osteomalacia",
+     "Coarse high-cardinality proxy for latitude and UV climate; largely redundant with latitude_band and sun_exposure_type."),
+    ("bmi", 0.35, 0.42, "Rickets_Osteomalacia",
+     "Higher BMI lowers serum 25-OH-D via volumetric dilution and adipose sequestration (Wortsman et al., 2000); very low BMI signals general malnutrition."),
+    ("smoking_status", 0.45, 0.42, "Scurvy",
+     "Smokers run 25–40% lower plasma vitamin C through oxidative depletion, requiring ~35 mg/day more to match non-smokers (Schectman et al., 1989; Lykkesfeldt et al., 2000)."),
+    ("alcohol_consumption", 0.30, 0.24, "Anemia, Scurvy (Rickets_Osteomalacia, Night_Blindness)",
+     "Heavy alcohol use impairs absorption and metabolism of folate, B12, vitamin C, vitamin D and vitamin A simultaneously (Lieber, 2003; Clugston & Blaner, 2012)."),
+    ("exercise_level", 0.10, 0.24, "Healthy vs not-Healthy",
+     "Weak general health proxy; no specific mechanism linking it to any single deficiency in this label set."),
+    ("diet_type", 0.45, 0.40, "Anemia, Night_Blindness, Scurvy",
+     "Diet pattern shapes multiple micronutrient sufficiencies: strict vegan diets risk B12; restrictive diets risk vitamins A and C (Pawlak et al., 2013)."),
+    ("sun_exposure_type", 0.50, 0.39, "Rickets_Osteomalacia",
+     "UVB-driven cutaneous synthesis is the dominant source of vitamin D; reduced exposure strongly predicts deficiency (Webb et al., 1988; Nowson et al., 2012)."),
+    ("income_band", 0.30, 0.31, "Scurvy, Anemia, Night_Blindness",
+     "Lower income tracks with food insecurity, lower diet quality and elevated micronutrient deficiency risk (Eicher-Miller et al., 2009)."),
+    ("latitude_band", 0.30, 0.21, "Rickets_Osteomalacia",
+     "Latitude governs UVB availability and cutaneous vitamin D synthesis; effect is moderate within Australia (Webb et al., 1988; Nowson et al., 2012)."),
+    ("vitamin_a_intake", 0.88, 0.90, "Night_Blindness",
+     "Inadequate dietary preformed retinol and provitamin A carotenoids is the direct etiologic driver of vitamin A deficiency (World Health Organization, 2009)."),
+    ("vitamin_c_intake", 0.88, 0.88, "Scurvy",
+     "Plasma ascorbate tracks intake closely; sustained intake below ~10 mg/day produces clinical scurvy (Levine et al., 1996)."),
+    ("vitamin_d_intake", 0.75, 0.76, "Rickets_Osteomalacia",
+     "Dietary vitamin D contributes meaningfully to status, especially when cutaneous synthesis is limited (Munns et al., 2016)."),
+    ("vitamin_e_intake", 0.05, 0.08, "—",
+     "Vitamin E deficiency does not correspond to any of the five target labels; minimal expected contribution (drop candidate)."),
+    ("vitamin_b12_intake", 0.60, 0.63, "Anemia",
+     "Strict plant-based diets without supplementation are an established risk pathway for B12 deficiency anemia (Pawlak et al., 2013)."),
+    ("folate_intake", 0.55, 0.60, "Anemia",
+     "Low folate intake contributes to megaloblastic anemia, although serum folate is a more proximal marker (Green & Datta Mitra, 2017)."),
+    ("calcium_intake", 0.70, 0.73, "Rickets_Osteomalacia",
+     "Nutritional rickets/osteomalacia arises from vitamin D deficiency and/or calcium deficiency (Munns et al., 2016)."),
+    ("iron_intake", 0.72, 0.78, "Anemia",
+     "Inadequate iron intake is the dominant cause of iron-deficiency anemia, the most prevalent anemia worldwide (Camaschella, 2015)."),
+    ("hemoglobin_levels", 1.00, 1.00, "Anemia",
+     "WHO-defined biomarker for anemia (World Health Organization, 2011); also depressed in scurvy via impaired iron absorption (Hirschmann & Raugi, 1999)."),
+    ("serum_vitamin_d", 0.95, 0.95, "Rickets_Osteomalacia",
+     "Standard biochemical marker for vitamin D status, the principal cause of nutritional rickets/osteomalacia (Holick, 2007; Munns et al., 2016)."),
+    ("serum_vitamin_b12", 0.78, 0.70, "Anemia",
+     "Principal biochemical clue for megaloblastic anemia and associated neurologic disease (Stabler, 2013; Reynolds, 2006)."),
+    ("serum_folate", 0.65, 0.66, "Anemia",
+     "Low serum folate produces megaloblastic anemia and helps distinguish nutritional anemias from iron-deficiency anemia (Green & Datta Mitra, 2017)."),
+    ("has_night_blindness", 0.98, 0.98, "Night_Blindness",
+     "Earliest and most specific symptom of vitamin A deficiency, often considered pathognomonic in nutritional contexts (Sommer, 2008)."),
+    ("has_fatigue", 0.55, 0.82, "Anemia (Scurvy, Rickets_Osteomalacia)",
+     "Biologically plausible across all four deficiency states but non-specific; primarily useful in combination (World Health Organization, 2011)."),
+    ("has_bleeding_gums", 0.90, 0.88, "Scurvy",
+     "Among the most specific clinical features of adult scurvy due to defective collagen synthesis (Hirschmann & Raugi, 1999)."),
+    ("has_bone_pain", 0.82, 0.86, "Rickets_Osteomalacia (Scurvy)",
+     "Diffuse bone pain is a hallmark of osteomalacia and a frequent rickets feature (Bhan et al., 2010); also occurs in scurvy (Hirschmann & Raugi, 1999)."),
+    ("has_muscle_weakness", 0.72, 0.80, "Rickets_Osteomalacia",
+     "Proximal myopathy is characteristic of vitamin D deficiency–related osteomalacia (Bhan et al., 2010); also occurs in scurvy."),
+    ("Peripheral neuropathy", 0.50, 0.48, "Anemia (via B12)",
+     "Characteristic neurological manifestation of B12 deficiency, may precede hematologic changes (Reynolds, 2006; Stabler, 2013)."),
+    ("has_memory_problems", 0.30, 0.28, "Anemia (via B12)",
+     "Cognitive and neuropsychiatric symptoms can accompany B12 deficiency but are non-specific to the five target labels (Reynolds, 2006)."),
+    ("has_pale_skin", 0.65, 0.60, "Anemia",
+     "Classical anemia sign but with poor inter-rater reliability and influenced by baseline skin tone (Camaschella, 2015)."),
+    ("symptoms_count", 0.45, 0.58, "Healthy vs not-Healthy",
+     "Useful aggregate discriminator between Healthy and non-Healthy but non-specific to any single deficiency."),
+]
+
+df_effect_size = pd.DataFrame(
+    rows,
+    columns=["feature", "claude_opus_4_7", "gpt_5_4_thinking",
+             "primary_class", "rationale_with_apa_citations"],
+)
+df_effect_size.insert(3, "mean",     ((df_effect_size["claude_opus_4_7"] + df_effect_size["gpt_5_4_thinking"]) / 2).round(3))
+df_effect_size.insert(4, "abs_diff", (df_effect_size["claude_opus_4_7"] -  df_effect_size["gpt_5_4_thinking"]).abs().round(3))
+
+# Sort by mean effect size:
+df_effect_size = df_effect_size.sort_values(by="mean", ascending=False).reset_index(drop=True)
+
+# --- pretty Jupyter display ---
+(df_effect_size.style
+   .background_gradient(subset=["claude_opus_4_7", "gpt_5_4_thinking", "mean"],
+                        cmap="Blues", vmin=0, vmax=1)
+   .background_gradient(subset=["abs_diff"], cmap="OrRd", vmin=0, vmax=0.3)
+   .format({"claude_opus_4_7": "{:.2f}", "gpt_5_4_thinking": "{:.2f}",
+            "mean": "{:.2f}", "abs_diff": "{:.2f}"})
+   .set_properties(subset=["rationale_with_apa_citations"],
+                   **{"text-align": "left", "white-space": "normal"})
+   .set_properties(subset=["primary_class"], **{"white-space": "normal"})
+   .set_table_styles([{"selector": "th", "props": [("text-align", "center")]}]))
+
 # %%
 target_insights = """
 - There are 5 classes in the target variable: Healthy and 4 disease classes (Anemia, Rickets Osteomalacia, Night Blindness and Scurvy).
@@ -338,7 +442,7 @@ target_insights = """
 Looking up the definitions of the diseases on Wikipedia be find the following associations:
 
 - Rickets Osteomalacia is associated with Vitamin D deficiency.
-- Anemia is associated with Iron deficiency.
+- Anemia is associated with Iron and Vitamin B12 deficiency.
 - Scurvy is associated with Vitamin C deficiency.
 - Night Blindness is associated with Vitamin A deficiency.
 """
@@ -353,6 +457,8 @@ print_tile(size="h3", key='target_insights', value=target_insights)
 # These helper functions keep the feature sections concise and ensure each review uses a consistent visual format.
 
 # %%
+# Helper functions created with support from OpenAI Codex (GPT-5.4)
+
 diagnosis_order = df[target_name].value_counts().index.tolist()
 binary_symptom_columns = [col for col in symptom_columns if col != "symptoms_count"]
 
@@ -491,60 +597,48 @@ def plot_data_quality(features, title):
 
 def plot_numeric_per_disease(features, title, bandwidth_factor=0.3):
     """
-    For each disease class: one vconcat chart with one row per feature.
-    Each row shows a KDE density curve (for that feature only) with a boxplot pinned at
-    a fixed pixel position near the bottom. A red dashed line marks x=0.
-
-    vconcat + per-feature-filtered data avoids the transform_density+facet interaction bug
-    where transform_joinaggregate pushes all features' densities into every facet panel.
-    y=alt.value(px) pins the boxplot at an absolute pixel position regardless of the density scale.
+    One plot per feature. Within each plot: 5 stacked rows, one per diagnosis,
+    each row showing a KDE density curve with a boxplot pinned near the bottom
+    and a red dashed line at x=0. Diagnoses are color-coded consistently across
+    all feature plots; rows share an x-axis so distributions can be compared.
     """
-    # Tableau-10 colour palette — one colour per feature, consistent across all disease panels
-    _palette = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2",
-                "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#bab0ac"]
-    color_map = {feat: _palette[i % len(_palette)] for i, feat in enumerate(features)}
+    # One colour per diagnosis, consistent across all feature plots
+    _palette = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2"]
+    color_map = {d: _palette[i % len(_palette)] for i, d in enumerate(diagnosis_order)}
 
-    panel_h = 80   # px per feature row
+    panel_h = 80
     panel_w = 500
-    box_y   = panel_h - 12  # boxplot centre: 12 px from the bottom of the panel
+    box_y   = panel_h - 12
 
-    for disease in diagnosis_order:
-        disease_df = (
-            df[df[target_name] == disease]
-            .melt(
-                id_vars=[target_name],
-                value_vars=features,
-                var_name="feature",
-                value_name="value",
-            )
-            .dropna(subset=["value"])
-        )
-        n = int((df[target_name] == disease).sum())
+    for feat in features:
+        feat_df_all = df[[feat, target_name]].dropna(subset=[feat])
 
         rows = []
-        for feat in features:
-            color = color_map[feat]
-            feat_df = disease_df[disease_df["feature"] == feat]
+        for disease in diagnosis_order:
+            color   = color_map[disease]
+            cell_df = (
+                feat_df_all[feat_df_all[target_name] == disease]
+                .rename(columns={feat: "value"})
+            )
+            n = len(cell_df)
 
-            # Scott's bandwidth scaled by bandwidth_factor: 1.0 = default Scott, 0.5 = less smooth
-            vals = feat_df["value"].dropna()
+            vals = cell_df["value"]
             scott_bw = 1.06 * vals.std() * len(vals) ** (-0.2)
             bw = float(scott_bw * bandwidth_factor)
 
-            # KDE density area for this one feature
             density = (
-                alt.Chart(feat_df)
+                alt.Chart(cell_df)
                 .transform_density("value", as_=["value", "density"], bandwidth=bw)
-                .mark_area(opacity=0.5, color=color, line={"color": color, "strokeWidth": 1.5})
+                .mark_area(opacity=0.5, color=color,
+                           line={"color": color, "strokeWidth": 1.5})
                 .encode(
                     x=alt.X("value:Q", title="Value"),
                     y=alt.Y("density:Q", axis=None),
                 )
             )
 
-            # Boxplot pinned at a fixed pixel distance from the top (alt.value bypasses scales)
             box = (
-                alt.Chart(feat_df)
+                alt.Chart(cell_df)
                 .mark_boxplot(extent=1.5, size=12, color=color)
                 .encode(
                     x=alt.X("value:Q"),
@@ -552,37 +646,31 @@ def plot_numeric_per_disease(features, title, bandwidth_factor=0.3):
                 )
             )
 
-            # Red dashed rule at x=0 (impossible-negative boundary)
             zero_line = (
                 alt.Chart(pd.DataFrame({"x": [0]}))
                 .mark_rule(color="red", strokeDash=[4, 2], size=1.5)
                 .encode(x="x:Q")
             )
 
-            row_chart = (
-                alt.layer(density, zero_line, box)
-                .properties(
-                    width=panel_w,
-                    height=panel_h,
-                    title=alt.TitleParams(text=feat, anchor="start", fontSize=11),
-                )
+            row_chart = alt.layer(density, zero_line, box).properties(
+                width=panel_w,
+                height=panel_h,
+                title=alt.TitleParams(
+                    text=f"{disease}  (n={n:,})",
+                    anchor="start", fontSize=11, color=color,
+                ),
             )
             rows.append(row_chart)
 
-        disease_chart = (
+        feat_chart = (
             alt.vconcat(*rows)
-            .resolve_scale(x="independent")
-            .properties(title=f"{disease}  (n={n})")
+            .resolve_scale(x="shared")   # align all 5 disease panels on the same x-axis
+            .properties(title=alt.TitleParams(text=feat, anchor="start", fontSize=13))
         )
-        display(disease_chart)
+        display(feat_chart)
 
 
 def plot_categorical_heatmap(feature_name, title, sort_order=None, top_n=None):
-    """
-    Heatmap: x = category value, y = diagnosis, colour = share of that diagnosis with that value.
-    Much easier to compare across diagnoses than a stacked bar chart.
-    top_n restricts to the N most frequent category values (useful for high-cardinality features).
-    """
     col_series = df[feature_name].fillna("Unknown")
 
     if top_n is not None:
@@ -602,6 +690,19 @@ def plot_categorical_heatmap(feature_name, title, sort_order=None, top_n=None):
     summary["diagnosis_total"] = summary.groupby(target_name)["count"].transform("sum")
     summary["share"] = summary["count"] / summary["diagnosis_total"]
 
+    # NEW: column totals (across diagnoses) for the x-axis labels
+    summary["feature_total"] = summary.groupby(feature_name)["count"].transform("sum")
+
+    # NEW: build "Value|n=1,234" labels — the pipe is the line-break delimiter
+    summary["feature_label"] = (
+        summary[feature_name].astype(str) + "|n=" +
+        summary["feature_total"].astype(int).map(lambda x: f"{x:,}")
+    )
+    summary["diagnosis_label"] = (
+        summary[target_name].astype(str) + "|n=" +
+        summary["diagnosis_total"].astype(int).map(lambda x: f"{x:,}")
+    )
+
     if sort_order is None:
         sort_order = (
             summary.groupby(feature_name)["count"]
@@ -610,9 +711,23 @@ def plot_categorical_heatmap(feature_name, title, sort_order=None, top_n=None):
             .index.tolist()
         )
 
+    # NEW: map the existing sort orders onto the labelled values
+    feat_to_label = dict(zip(summary[feature_name], summary["feature_label"]))
+    diag_to_label = dict(zip(summary[target_name], summary["diagnosis_label"]))
+    sort_order_lbl       = [feat_to_label[v] for v in sort_order      if v in feat_to_label]
+    diagnosis_order_lbl  = [diag_to_label[v] for v in diagnosis_order if v in diag_to_label]
+
+    # NEW: split('|') turns "Heavy|n=4,521" into a 2-line tick label
+    multiline_axis = alt.Axis(
+        labelExpr="split(datum.label, '|')",
+        labelLineHeight=11,
+    )
+
     xy = dict(
-        x=alt.X(f"{feature_name}:N", sort=sort_order, title=feature_name),
-        y=alt.Y(f"{target_name}:N", sort=diagnosis_order, title="Diagnosis"),
+        x=alt.X("feature_label:N", sort=sort_order_lbl,
+                title=feature_name, axis=multiline_axis),
+        y=alt.Y("diagnosis_label:N", sort=diagnosis_order_lbl,
+                title="Diagnosis", axis=multiline_axis),
     )
     base = alt.Chart(summary)
 
@@ -626,8 +741,9 @@ def plot_categorical_heatmap(feature_name, title, sort_order=None, top_n=None):
         tooltip=[
             alt.Tooltip(f"{feature_name}:N", title=feature_name),
             alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
-            alt.Tooltip("count:Q", title="Count"),
-            alt.Tooltip("diagnosis_total:Q", title="Diagnosis total"),
+            alt.Tooltip("count:Q", title="Count", format=","),
+            alt.Tooltip("feature_total:Q", title=f"{feature_name} total", format=","),
+            alt.Tooltip("diagnosis_total:Q", title="Diagnosis total", format=","),
             alt.Tooltip("share:Q", title="Share", format=".1%"),
         ],
     )
@@ -643,8 +759,8 @@ def plot_categorical_heatmap(feature_name, title, sort_order=None, top_n=None):
     )
 
     chart = (rect + text).properties(
-        width=max(45 * len(sort_order), 200),
-        height=160,
+        width=max(60 * len(sort_order_lbl), 220),   # a touch wider for the n= line
+        height=180,                                  # a touch taller for the n= line
         title=title + ("" if top_n is None else f"  (top {top_n} shown)"),
     )
     display(chart)
