@@ -108,10 +108,46 @@ import wikipedia
 #
 
 # %%
-# <Student to fill this section and then remove this comment>
 business_objective = """
-For this assignment, we will assume the business objective of 
-Explain clearly what is the goal of this project for the business. How will the results be used? What will be the impact of accurate or incorrect results?
+We are a national private health insurer in Australia. We provide participating GP clinics with a
+software tool that captures patient demographics, lifestyle factors (smoking, alcohol, exercise,
+diet type, sun exposure, income band) and a GP-confirmed symptom checklist before the consult.
+
+Primary users of the model:
+  - General Practitioners in Australian primary-care settings, as a decision-support tool during
+    the initial consult for suspected nutritional deficiency.
+  - Our own care-management team, who use the model's aggregate output to inform funding decisions
+    (e.g. which add-on services to include in a product tier).
+
+Business question:
+  Given that the questionnaire data is essentially free to collect, should we recommend GPs follow
+  up with a dietician-administered food-frequency questionnaire (to obtain dietary intake estimates),
+  or spend the equivalent resources on a pathology panel (hemoglobin, serum vitamin D, B12, folate)?
+
+Success criterion is whichever pathway (intake vs. serum) materially improves the model's ability
+to discriminate the five diagnostic classes (Healthy, Anemia, Rickets_Osteomalacia, Night_Blindness,
+Scurvy), with particular attention to the rare classes (Night_Blindness 4.6%, Scurvy 3.0%) where a
+missed diagnosis carries the largest clinical consequence.
+
+Primary metric: macro F1 on the validation split (weights every class equally).
+Secondary metrics: per-class recall for Night_Blindness and Scurvy (rare-class safety check), and
+balanced accuracy (context).
+
+Cost of errors to the insurer:
+  - False negative on a deficiency class -> preventable disease progression -> downstream claims
+    (osteomalacia -> falls/fractures, severe anemia -> hospitalisation). This is the expensive
+    failure mode the insurer is trying to avoid, so recall is prioritised over precision.
+  - False positive -> unnecessary supplement recommendation or referral -> modest wasted spend, low
+    clinical harm for over-the-counter vitamins at recommended doses.
+
+Decision to be informed by this project:
+  At the end of experimentation we will report, across a like-for-like model family, the macro F1
+  and rare-class recall achieved under three realistic data-availability regimes:
+    (A) Questionnaire only              - demographics + lifestyle + symptoms
+    (B) Questionnaire + dietician FFQ   - adds intake-as-%-RDA features
+    (C) Questionnaire + pathology panel - adds serum biomarkers
+  The comparison quantifies the marginal value of each add-on and supports a concrete
+  recommendation: which pathway the insurer should subsidise, and for which patient subgroups.
 """
 
 # %%
@@ -465,18 +501,37 @@ print_tile(size="h3", key='target_insights', value=target_insights)
 diagnosis_order = df[target_name].value_counts().index.tolist()
 binary_symptom_columns = [col for col in symptom_columns if col != "symptoms_count"]
 
+# My first version:
+# def display_missing_summary(columns):
+#     """Print a table of missing-value counts and shares for the given columns."""
+#     missing_summary = pd.DataFrame(
+#         {
+#             "feature": columns,
+#             "missing_count": [df[col].isna().sum() for col in columns],
+#             "missing_share": [df[col].isna().mean() for col in columns],
+#         }
+#     )
+#     missing_summary["missing_share"] = (missing_summary["missing_share"] * 100).round(2).astype(str) + "%"
+#     display(missing_summary)
 
-def display_missing_summary(columns):
-    """Print a table of missing-value counts and shares for the given columns."""
-    missing_summary = pd.DataFrame(
-        {
-            "feature": columns,
-            "missing_count": [df[col].isna().sum() for col in columns],
-            "missing_share": [df[col].isna().mean() for col in columns],
-        }
-    )
-    missing_summary["missing_share"] = (missing_summary["missing_share"] * 100).round(2).astype(str) + "%"
-    display(missing_summary)
+def display_missing_summary(columns):                                                                                                                                                                                                      
+    """Missing-value + 'Unknown'-level breakdown for each column."""
+    rows = []                                                                                                                                                                                                                              
+    for col in columns:
+        series = df[col]                                                                                                                                                                                                                   
+        n = len(series)
+        na_count      = int(series.isna().sum())                                                                                                                                                                                           
+        unknown_count = int((series.astype(str) == "Unknown").sum())
+        rows.append({                                                                                                                                                                                                                      
+            "feature":        col,
+            "na_count":       na_count,                                                                                                                                                                                                    
+            "na_share":       f"{na_count / n * 100:.2f}%",
+            "unknown_count":  unknown_count,                                                                                                                                                                                               
+            "unknown_share":  f"{unknown_count / n * 100:.2f}%",
+            "combined_share": f"{(na_count + unknown_count) / n * 100:.2f}%",                                                                                                                                                              
+        })      
+    display(pd.DataFrame(rows))
+
 
 
 def display_categorical_mix(feature_name, top_n=None):
@@ -580,93 +635,124 @@ def plot_symptom_prevalence(symptom_features, title):
 
     display(symptom_rates.pivot(index="symptom", columns=target_name, values="present").round(3))
 
-    chart = (
-        alt.Chart(symptom_rates)
-        .mark_rect()
-        .encode(
-            x=alt.X("diagnosis_label:N", sort=diagnosis_order_lbl,
-                    title="Disease diagnosis", axis=multiline_n_axis()),
-            y=alt.Y("symptom_label:N", sort=symptom_order_lbl,
-                    title="Symptom", axis=multiline_n_axis()),
-            color=alt.Color(
-                "present:Q",
-                title="Rate",
-                scale=alt.Scale(scheme="oranges"),
-                legend=alt.Legend(format=".0%"),
-            ),
-            tooltip=[
-                alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
-                alt.Tooltip("symptom:N", title="Symptom"),
-                alt.Tooltip("present_count:Q", title="Present count", format=","),
-                alt.Tooltip("symptom_total:Q", title="Symptom total", format=","),
-                alt.Tooltip("diagnosis_total:Q", title="Diagnosis total", format=","),
-                alt.Tooltip("present:Q", title="Rate", format=".1%"),
-            ],
-        )
-        .properties(width=650, height=260, title=title)
+    base = alt.Chart(symptom_rates).encode(
+        x=alt.X(
+            "diagnosis_label:N",
+            sort=diagnosis_order_lbl,
+            title="Disease diagnosis",
+            axis=multiline_n_axis(),
+        ),
+        y=alt.Y(
+            "symptom_label:N",
+            sort=symptom_order_lbl,
+            title="Symptom",
+            axis=multiline_n_axis(),
+        ),
     )
+
+    rect = base.mark_rect().encode(
+        color=alt.Color(
+            "present:Q",
+            title="Rate",
+            scale=alt.Scale(scheme="oranges"),
+            legend=alt.Legend(format=".0%"),
+        ),
+        tooltip=[
+            alt.Tooltip(f"{target_name}:N", title="Diagnosis"),
+            alt.Tooltip("symptom:N", title="Symptom"),
+            alt.Tooltip("present_count:Q", title="Present count", format=","),
+            alt.Tooltip("symptom_total:Q", title="Symptom total", format=","),
+            alt.Tooltip("diagnosis_total:Q", title="Diagnosis total", format=","),
+            alt.Tooltip("present:Q", title="Rate", format=".1%"),
+        ],
+    )
+
+    text = base.mark_text(fontSize=10, baseline="middle").encode(
+        text=alt.Text("present_count:Q", format=","),
+        color=alt.condition(
+            alt.datum.present > 0.5,
+            alt.value("white"),
+            alt.value("#333333"),
+        ),
+    )
+
+    chart = (rect + text).properties(
+        width=650,
+        height=260,
+        title=title,
+    )
+
     display(chart)
 
-
-def plot_data_quality(features, title):
-    """Stacked bar chart showing valid / missing / negative (impossible) share per feature."""
-    records = []
-    any_not_valid = False
-    for feat in features:
-        n = len(df)
-        n_missing = int(df[feat].isna().sum())
-        if df[feat].dtype in ["int64", "float64"]:
-            n_negative = int((df[feat].dropna() < 0).sum())
-        else:
-            n_negative = 0
-        n_valid = n - n_missing - n_negative
-        if n_valid < n:
-            any_not_valid = True
-        records.extend([
-            {"feature": feat, "feature_label": f"{feat}|n={n:,}", "status": "valid",    "sort_key": 0, "count": n_valid,    "total": n, "share": n_valid    / n},
-            {"feature": feat, "feature_label": f"{feat}|n={n:,}", "status": "missing",  "sort_key": 1, "count": n_missing,  "total": n, "share": n_missing  / n},
-            {"feature": feat, "feature_label": f"{feat}|n={n:,}", "status": "negative", "sort_key": 2, "count": n_negative, "total": n, "share": n_negative / n},
-        ])
-
-    if any_not_valid:
-        quality_df = pd.DataFrame(records)
-        feature_sort = [f"{feat}|n={len(df):,}" for feat in features]
-
-        chart = (
-            alt.Chart(quality_df)
-            .mark_bar()
-            .encode(
-                y=alt.Y("feature_label:N", title=None, sort=feature_sort, axis=multiline_n_axis()),
-                x=alt.X(
-                    "share:Q",
-                    stack=True,
-                    title="Share of rows",
-                    axis=alt.Axis(format="%"),
-                    scale=alt.Scale(domain=[0, 1]),
-                ),
-                color=alt.Color(
-                    "status:N",
-                    scale=alt.Scale(
-                        domain=["valid", "missing", "negative"],
-                        range=["#4dac26", "#f1a340", "#d01c8b"],
-                    ),
-                    title="Status",
-                ),
-                order=alt.Order("sort_key:Q"),
-                tooltip=[
-                    alt.Tooltip("feature:N", title="Feature"),
-                    alt.Tooltip("status:N", title="Status"),
-                    alt.Tooltip("count:Q", title="Count", format=","),
-                    alt.Tooltip("total:Q", title="Total rows", format=","),
-                    alt.Tooltip("share:Q", title="Share", format=".2%"),
-                ],
-            )
-            .properties(width=550, height=max(60, len(features) * 35), title=title)
-        )
-        display(chart)
-    else:
-        print(f"No missing or negative values found in the selected features (n={len(df):,} rows per feature).")
-
+def plot_data_quality(features, title):                                                                                                                                                                                                    
+      """Stacked bar chart showing valid / missing (NaN) / unknown ('Unknown' string) / negative share per feature."""                                                                                                                       
+      records = []                                                                                                                                                                                                                           
+      any_not_valid = False
+      for feat in features:                                                                                                                                                                                                                  
+          series = df[feat]
+          n = len(series)
+          n_missing = int(series.isna().sum())                                                                                                                                                                                               
+          n_unknown = int((series.astype(str) == "Unknown").sum())
+          if series.dtype in ["int64", "float64"]:                                                                                                                                                                                           
+              n_negative = int((series.dropna() < 0).sum())                                                                                                                                                                                  
+          else:
+              n_negative = 0                                                                                                                                                                                                                 
+          n_valid = n - n_missing - n_unknown - n_negative
+          if n_valid < n:                                                                                                                                                                                                                    
+              any_not_valid = True
+                                                                                                                                                                                                                                             
+          label = f"{feat}|n={n:,}"
+          for status, sort_key, count in [
+              ("valid",    0, n_valid),                                                                                                                                                                                                      
+              ("missing",  1, n_missing),
+              ("unknown",  2, n_unknown),                                                                                                                                                                                                    
+              ("negative", 3, n_negative),                                                                                                                                                                                                   
+          ]:
+              records.append({                                                                                                                                                                                                               
+                  "feature": feat, "feature_label": label, "status": status,
+                  "sort_key": sort_key, "count": count, "total": n, "share": count / n,
+              })                                                                                                                                                                                                                             
+   
+      if not any_not_valid:                                                                                                                                                                                                                  
+          print(f"No missing, unknown, or negative values found in the selected features (n={len(df):,} rows per feature).")
+          return                                                                                                                                                                                                                             
+   
+      quality_df = pd.DataFrame(records)                                                                                                                                                                                                     
+      feature_sort = [f"{feat}|n={len(df):,}" for feat in features]
+                                                                                                                                                                                                                                             
+      chart = (
+          alt.Chart(quality_df)                                                                                                                                                                                                              
+          .mark_bar()
+          .encode(
+              y=alt.Y("feature_label:N", title=None, sort=feature_sort, axis=multiline_n_axis()),
+              x=alt.X(
+                  "share:Q",
+                  stack=True,
+                  title="Share of rows",                                                                                                                                                                                                     
+                  axis=alt.Axis(format="%"),
+                  scale=alt.Scale(domain=[0, 1]),                                                                                                                                                                                            
+              ),  
+              color=alt.Color(
+                  "status:N",
+                  scale=alt.Scale(                                                                                                                                                                                                           
+                      domain=["valid", "missing", "unknown", "negative"],
+                      range=["#4dac26", "#f1a340", "#9ecae1", "#d01c8b"],                                                                                                                                                                    
+                      # green        orange       light blue   magenta                                                                                                                                                                       
+                  ),                                                                                                                                                                                                                         
+                  title="Status",                                                                                                                                                                                                            
+              ),                                                                                                                                                                                                                             
+              order=alt.Order("sort_key:Q"),
+              tooltip=[                                                                                                                                                                                                                      
+                  alt.Tooltip("feature:N", title="Feature"),
+                  alt.Tooltip("status:N", title="Status"),                                                                                                                                                                                   
+                  alt.Tooltip("count:Q", title="Count", format=","),
+                  alt.Tooltip("total:Q", title="Total rows", format=","),                                                                                                                                                                    
+                  alt.Tooltip("share:Q", title="Share", format=".2%"),
+              ],                                                                                                                                                                                                                             
+          )       
+          .properties(width=550, height=max(60, len(features) * 35), title=title)                                                                                                                                                            
+      )           
+      display(chart)
 
 def plot_numeric_per_disease(features, title, bandwidth_factor=0.3):
     """
@@ -744,7 +830,10 @@ def plot_numeric_per_disease(features, title, bandwidth_factor=0.3):
 
 
 def plot_categorical_heatmap(feature_name, title, sort_order=None, top_n=None):
-    col_series = df[feature_name].fillna("Unknown")
+
+    # # Keep NAs separate from Unknown
+    # col_series =  df[feature_name].fillna("Unknown") # Collapse NaN into "Unknown"
+    col_series =  df[feature_name].astype(object).where(df[feature_name].notna(), "NA")  
 
     if top_n is not None:
         top_cats = col_series.value_counts().head(top_n).index.tolist()
@@ -849,7 +938,7 @@ def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
     Useful for high-cardinality features dominated by one category (e.g. birth_country, state)
     where the absolute heatmap just shows the dominant category everywhere.
     """
-    col_series = df[feature_name].fillna("Unknown")
+    col_series = df[feature_name].astype(object).where(df[feature_name].notna(), "NA")   
 
     if top_n is not None:
         top_cats = col_series.value_counts().head(top_n).index.tolist()
@@ -1018,7 +1107,7 @@ ordinal_mappings = {
 
 for col, order in ordinal_mappings.items():
     if col in df.columns:
-        df[col] = df[col].fillna("Unknown") # Treat actual NaNs as Unknowns for now
+        # df[col] = df[col].fillna("Unknown") # Treat actual NaNs as Unknowns for now
         df[col] = pd.Categorical(df[col], categories=order, ordered=True)
 
 # %% [markdown]
@@ -1036,8 +1125,19 @@ display_categorical_mix("birth_country", top_n=13)
 plot_categorical_deviation_heatmap("birth_country", "Birth-country deviation from average prevalence", top_n=10)
 
 # %%
-# <Student to fill after reviewing output>
-feature_2_insights = ""
+feature_2_insights = """First I reviewed demographics features (age, gender, country of birth). I found no missing values in these features. 
+
+Age: The age distribution is very similar between the 5 diagnosis and sufficiently balanced across ages from 18 years to 85 years of age. There is visual correlation between 
+age and disease classes, so age doesn't seem to hold predictive power for the target variable.
+There is a noteable age cut-off for healthy patients at 16 years and 18 years for scurvy diagnosis and very few children are included in the other diagnostic classes as well.
+This indicates that the dataset is not representative of pediatric cases and the resulting model should not be used for making predictions for children.
+
+Gender: The dataset is balanced between male and female participants and there no significant inbalance between disease classes regarding gender.
+
+Birth country: The dataset includes patients from 13 birth countries with the majority being born in Australia (75% = 3,746 of 5,000). While there are some smaller differences in 
+the disease classification per birth country, the overall correlation seems to be small. Since the dataset excludes many important immigration countries (e.g. China), we will
+use feature engineering to distinguish only between Australian-born and non-Australian born patients.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1052,11 +1152,67 @@ feature_3_name = "state, postcode"
 plot_data_quality(["state", "postcode"], "Data quality: location features")
 display_categorical_mix("state")
 plot_categorical_deviation_heatmap("state", "State deviation from average disease prevalence")
-display(df['postcode'].describe().round(2))
+# display(df['postcode'].describe().round(2))
 
 # %%
-# <Student to fill after reviewing output>
-feature_3_insights = ""
+# State vs latitude_band sanity check  
+ 
+# Reorder                                                                                                                                                                                                    
+state_lat = (
+    df.assign(
+        state=df["state"].astype(str).str.strip(),
+        latitude_band=df["latitude_band"].astype(str).str.strip(),
+    )
+    .groupby(["state", "latitude_band"])
+    .size()
+    .reset_index(name="count")
+)                                                                                                                                                                                                                                       
+state_lat['state_total'] = state_lat.groupby('state')['count'].transform('sum')
+state_lat['share'] = state_lat['count'] / state_lat['state_total']                                                                                                                                                                         
+  
+state_order = ['NT', 'QLD', 'WA', 'SA', 'NSW', 'ACT', 'VIC', 'TAS']                                                                                                                                                                        
+lat_order   = ['Unknown', 'Low', 'Mid', 'High']
+                                                                                                                                                                                                                                            
+base = alt.Chart(state_lat).encode(                                                                                                                                                                                                        
+    x=alt.X('latitude_band:N', sort=lat_order, title='Latitude band'),
+    y=alt.Y('state:N',         sort=state_order, title='State (North -> South)'),                                                                                                                                                          
+)                                                                                                                                                                                                                                          
+  
+rect = base.mark_rect().encode(                                                                                                                                                                                                            
+    color=alt.Color('share:Q', title='Share within state',
+                    scale=alt.Scale(scheme='blues')),                                                                                                                                                                                      
+    tooltip=[   
+        alt.Tooltip('state:N'),
+        alt.Tooltip('latitude_band:N'),                                                                                                                                                                                                    
+        alt.Tooltip('count:Q', format=','),
+        alt.Tooltip('state_total:Q', title='State total', format=','),                                                                                                                                                                     
+        alt.Tooltip('share:Q', format='.1%'),                                                                                                                                                                                              
+    ],
+)                                                                                                                                                                                                                                          
+                
+text = base.mark_text(fontSize=10).encode(
+    text=alt.Text('share:Q', format='.0%'),
+    color=alt.condition(alt.datum.share > 0.5,                                                                                                                                                                                             
+                        alt.value('white'), alt.value('#333')),
+)                                                                                                                                                                                                                                          
+                                                                                                                                                                                                                                            
+display((rect + text).properties(
+    width=320, height=300,                                                                                                                                                                                                                 
+    title='Latitude-band mix within each state',
+))
+
+# %%
+# my insights on state and postcode are as follows:
+feature_3_insights = """
+  State: The dataset includes patients from all Australian states and territories. There are no missing values in the state feature. 
+  The distribution of disease classes across states appears to be relatively uniform, with no state showing a significantly higher prevalence of any particular disease.
+  Deviations are +/- 2% which is small.
+
+  As a sanity check I reviewed if the state feature is consistent with the latitude_band feature and found that it is NOT consistent with the 
+  expected behavior in latitude bands in Australia. I will not use this feature for modeling as it seems purely synthetic.
+
+  Postcode has too many values and likely not sufficient data per postcode to be useful. We will not use it for modeling.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1068,13 +1224,21 @@ print_tile(size="h3", key='feature_3_insights', value=feature_3_insights)
 # %%
 feature_4_name = "bmi"
 
+# Review data quality and plot BMI across disease classes
 plot_data_quality(["bmi"], "Data quality: BMI")
 display(df.groupby(target_name)["bmi"].describe().round(2))
 plot_numeric_per_disease(["bmi"], "BMI distribution within each diagnosis")
 
 # %%
-# <Student to fill after reviewing output>
-feature_4_insights = ""
+# My insights on BMI:
+feature_4_insights = """
+Body-mass-index is a measure of body fat based on height and weight. The feature does not contain any missing values, but seems to be artificially cut-off at BMI >= 15 kg/m2.
+
+This means that in particular anorexic individuals with a BMI of less than 15.0 are not included in the dataset and we can't make reliable predictions for them.
+
+The distribution of BMI across classes is very similar (mean 25.66-26.30, std ~4.7-5.0) and there is no visual correlation between BMI and disease classes, 
+despite BMI usually being a predictor for malnutrition-related diseases.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1097,9 +1261,52 @@ plot_categorical_heatmap(
 )
 plot_categorical_heatmap("diet_type", "Diet-type mix within each diagnosis")
 
+# %% [markdown]
+# We should look across rows: Do we have patients that are mostly broken and have NAs across the board?
+
 # %%
-# <Student to fill after reviewing output>
-feature_5_insights = ""
+# Row-level missingness analysis                                                                                                                                                                                                           
+categorical = ['gender','birth_country','smoking_status','alcohol_consumption','exercise_level',
+                'diet_type','sun_exposure_type','income_band','latitude_band']                                                                                                                                                              
+numeric = ['age','bmi','vitamin_a_intake','vitamin_c_intake','vitamin_d_intake','vitamin_e_intake',
+            'vitamin_b12_intake','folate_intake','calcium_intake','iron_intake',                                                                                                                                                            
+            'hemoglobin_levels','serum_vitamin_d','serum_vitamin_b12','serum_folate']                                                                                                                                                       
+cols = categorical + numeric                                                                                                                                                                                                               
+                                                                                                                                                                                                                                            
+na_count      = df[cols].isna().sum(axis=1)               
+unknown_count = (df[categorical].astype(object) == 'Unknown').sum(axis=1)                                                                                                                                                                  
+combined      = na_count + unknown_count                                                                                                                                                                                                   
+
+print("NaN-per-row distribution:")                                                                                                                                                                                                         
+print(na_count.value_counts().sort_index().to_string())   
+print(f"\nMean NaN/row: {na_count.mean():.2f}, max: {na_count.max()}")                                                                                                                                                                     
+                                                                                                                                                                                                                                            
+# Independence check: Var ~ Mean if cells are independent, Var >> Mean if clustered                                                                                                                                                        
+print(f"\nIndependence check — expected variance if independent: "                                                                                                                                                                         
+      f"{len(cols) * df[cols].isna().mean().mean() * (1 - df[cols].isna().mean().mean()):.2f}")                                                                                                                                            
+print(f"Observed variance: {na_count.var():.2f}")                                                                                                                                                                                          
+
+
+# %%
+feature_5_insights = """The dietary lifestyle features (smoking_status, alcohol_consumption, exercise_level, diet_type)
+all have issues with missing values which are encoded as "Unknown" in the source dataset.
+
+Additionally several of the features have blank entries, which aren't encoded as "Unknown". In particular for the
+alcohol consumption feature these blank cells make up 34% of all rows across all disease classes.
+
+Since alcohol consumption only has levels 'Moderate' and 'Heavy', these blank cells could indicate 'None' or 'Low',
+but there is no way to be sure. For data preparation, we will encode these blank cells as 'BlankCell' to distinguish
+them from the 'Unknown' values.
+
+While smoking and alcohol seem to have very little correlation with the disease classes,
+we see a strong correlation of Rickets (and slightly so for Anemia) with diet-type 'vegan'.
+
+Exercise level 'Sedentary' seems to be slightly more prevalent in Scurvy patients.
+
+Since this was the first time we encountered missing values, I quickly checked if missingness is clustered or
+distributed across the rows. Quick analysis revealed that while 1634 rows have 1 missing value, only 276 have 2 
+and only 129 three missing values. So missing values are mostly isolated and not clustered.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1130,8 +1337,17 @@ plot_categorical_heatmap(
 )
 
 # %%
-# <Student to fill after reviewing output>
-feature_6_insights = ""
+# My analysis for features sun_exposure_type, income_band and latitude_band is as follows:
+feature_6_insights = """Sun exposure, income band and latitude band all have missing values encoded as 'Unknown' 
+but no missing values (NA).
+
+Low sun exposure is strongly positively correlated with Rickets and slighly negatively correlated with Anemia and Night blindness.
+
+Latitude band mix interestingly does not correlate in the same way even though we would expect
+it to be a proxy for sun exposure.
+
+A high income is very strongly correlated with healthy patients.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1139,10 +1355,6 @@ print_tile(size="h3", key='feature_6_insights', value=feature_6_insights)
 
 # %% [markdown]
 # ### C.9 Explore Feature 7: Vitamin Intake Measures (`vitamin_a_intake`, `vitamin_c_intake`, `vitamin_d_intake`, `vitamin_e_intake`)
-#
-# > **Data quality note:** Vitamin intake values represent daily dietary consumption and cannot be negative.
-# > Any value below 0 is a synthetic data artefact (a side-effect of the Gaussian noise used during generation)
-# > and must be treated as invalid during preparation (clip to 0 or impute). The red vertical lines in the charts below mark x = 0.
 
 # %%
 feature_7_name = "vitamin_a_intake, vitamin_c_intake, vitamin_d_intake, vitamin_e_intake"
@@ -1164,8 +1376,24 @@ plot_numeric_per_disease(
 )
 
 # %%
-# <Student to fill after reviewing output>
-feature_7_insights = ""
+# MY insights for the vitamin intake features are as follows:
+feature_7_insights = """The various vitamin-intake factors are all numerical columns without any missing values.
+They exhibit the interesting phenomenon of having negative values, which look like they were created because the
+data generator wasn't properly clamped.
+
+Since negative values are physiologically impossible and it only pertains to a few values, we will clamp these 
+during data preparation to 0.
+
+The distribution of Vitamin-intake of Vitamin A, C, D and E is significantly lower for all disease states when compared to healthy individuals.
+
+Additionally, the following correlations could be found:
+
+- vitamin A-intake is significantly lower for Night blindness patients in comparison to other disease classes.
+- vitamin C-intake is significantly lower for Scurvy patients in comparison to other disease classes.
+- vitamin D-intake is significantly lower for Rickets patients in comparison to other disease classes.
+
+Vitamin E-intake is lower across all disease classes, but has no significant deviations between the different disease classes.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1194,8 +1422,18 @@ plot_numeric_per_disease(
 )
 
 # %%
-# <Student to fill after reviewing output>
-feature_8_insights = ""
+# My insights for the vitamin_b12_intake, folate_intake, calcium_intake and iron_intake features are as follows:
+feature_8_insights = """
+
+Similarly to the vitamin-intake factors we observe some negative distribution values for the vitamin_b12_intake, folate_intake, calcium_intake and iron_intake features, which we will also clamp to 0 during data preparation.
+
+Also similar to the vitamin-intake features, we see healthy patients taking in significantly more of each of these nutrients than the disease classes.
+
+All features in this category except vitamin_b12_intake have very similar distribution ranges for the different disease classes:
+
+- Vitamin b12 intake is slightly lower for anemia and rickets patients in this dataset (which makes clinical sense for anemia but not for rickets).
+- Calcium intake is slightly lower in rickets patients in this dataset (which makes clinical sense).
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1224,8 +1462,56 @@ plot_numeric_per_disease(
 )
 
 # %%
-# <Student to fill after reviewing output>
-feature_9_insights = ""
+
+# %% [markdown]
+# After seeing a lot of negative values, we want to quickly look if these values are clustered in specific patients, which would indicate that these patients are mostly broken and have NAs across the board. Or alternatively, if they are just distributed across the dataset.
+
+# %%
+# let's count how many negative values each row has:
+
+positive_numeric_features = [
+      "age",
+      "bmi",
+      "vitamin_a_intake",
+      "vitamin_c_intake",
+      "vitamin_d_intake",
+      "vitamin_e_intake",
+      "vitamin_b12_intake",
+      "folate_intake",
+      "calcium_intake",
+      "iron_intake",
+      "hemoglobin_levels",
+      "serum_vitamin_d",
+      "serum_vitamin_b12",
+      "serum_folate",
+      "symptoms_count",
+  ]
+
+negative_counts_per_row = df[positive_numeric_features].lt(0).sum(axis=1)
+
+negative_count_summary = (
+    negative_counts_per_row
+    .value_counts()
+    .sort_index()
+    .rename_axis("negative_values_in_row")
+    .reset_index(name="row_count")
+)
+
+# Result: The negative rows are few and aren't concentrated.
+display(negative_count_summary)
+
+# %%
+# My insights for the hemoglobin_levels, serum_vitamin_d, serum_vitamin_b12 and serum_folate features are as follows:
+feature_9_insights = """
+No missing values are present in the hemoglobin_levels, serum_vitamin_d, serum_vitamin_b12 and serum_folate features. Similar to the vitamin and mineral intake features, we see some negative values which we will clamp to 0 during data preparation.
+
+Most surprising if all features reviewed is the hemoglobin levels which aren't showing the expected low values and clinical cut-off of 12 or 13 g/dL for anemia patients.
+Instead the distribution is near identical to rickets to the point where we can only consider it a data-handling mistake.
+
+Serum vitamin B12 also is near identical in distribution between rickets and anemia patients, which also doesn't make clinical sense.
+
+At least serum vitamin D shows the expected distribution difference between rickets patients and the other disease classes, with rickets patients having significantly lower serum vitamin D levels.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1236,6 +1522,13 @@ print_tile(size="h3", key='feature_9_insights', value=feature_9_insights)
 
 # %%
 feature_10_name = "symptoms_count and binary symptom indicators"
+
+symptom_quality_features = ["symptoms_count"] + binary_symptom_columns
+
+plot_data_quality(
+    symptom_quality_features,
+    "Data quality: symptoms",
+)
 
 # symptoms_count is discrete (0–6); treat as categorical to show the exact distribution per disease
 sc_summary = (
@@ -1282,66 +1575,21 @@ symptoms_count_chart = (
             alt.Tooltip("share:Q", title="Share", format=".1%"),
         ],
     )
-    .properties(width=90, height=220, title="Symptoms-count distribution within each diagnosis")
+    .properties(width=240, height=220, title="Symptoms-count distribution within each diagnosis")
 )
 display(symptoms_count_chart)
 plot_symptom_prevalence(binary_symptom_columns, "Symptom prevalence by diagnosis")
 
 # %%
-# <Student to fill after reviewing output>
-feature_10_insights = ""
+# My insights for the symptoms_count and binary symptom indicators are as follows:
+feature_10_insights = """
+Symptom_count and binary symptom indicators are present for all data rows with no missing values.
+
+Symptom counts differentiate healthy patients from diseased patients strongly, but differentiation between the 4 disease classes is weaker.
+
+The heatmap shows that each disease class has a unique symptom profile, but we need to see if it can be learned to distinguish the disease classes clearly.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='feature_10_insights', value=feature_10_insights)
-
-# %% [markdown]
-# ### C.14 Summary of Feature Coverage
-
-# %%
-all_reviewed_features = [
-    "customer_id",
-    "patient_id",
-    "phone",
-    "age",
-    "gender",
-    "birth_country",
-    "state",
-    "postcode",
-    "bmi",
-    "smoking_status",
-    "alcohol_consumption",
-    "exercise_level",
-    "diet_type",
-    "sun_exposure_type",
-    "income_band",
-    "latitude_band",
-    "vitamin_a_intake",
-    "vitamin_c_intake",
-    "vitamin_d_intake",
-    "vitamin_e_intake",
-    "vitamin_b12_intake",
-    "folate_intake",
-    "calcium_intake",
-    "iron_intake",
-    "hemoglobin_levels",
-    "serum_vitamin_d",
-    "serum_vitamin_b12",
-    "serum_folate",
-    "symptoms_count",
-] + binary_symptom_columns
-
-review_coverage = pd.DataFrame(
-    {
-        "reviewed_feature": sorted(all_reviewed_features),
-    }
-)
-display(review_coverage)
-
-# %%
-# <Student to fill after reviewing output>
-feature_n_insights = ""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_n_insights', value=feature_n_insights)

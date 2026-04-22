@@ -10,13 +10,13 @@ cd "$(dirname "$0")"
 ACTION="${1:-to-py}"
 
 ORDERED=(
-    36106-AT2-26239780-b-Preparation
     36106-AT2-26239780-a-EDA
-    36106-AT2-26239780-c-Baseline
-    36106-AT2-26239780-d-experiment-1
-    36106-AT2-26239780-e-experiment-2
-    36106-AT2-26239780-f-experiment-3
-    36106-AT2-26239780-g-experiment-4
+    #36106-AT2-26239780-b-Preparation
+    #36106-AT2-26239780-c-Baseline
+    #36106-AT2-26239780-d-experiment-1
+    #36106-AT2-26239780-e-experiment-2
+    #36106-AT2-26239780-f-experiment-3
+    #36106-AT2-26239780-g-experiment-4
 )
 
 case "$ACTION" in

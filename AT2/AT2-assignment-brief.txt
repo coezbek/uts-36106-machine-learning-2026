@@ -34,10 +34,16 @@ Due 23 Apr by 23:59 Points 100 Submitting a file upload File types pdf, doc, doc
 Main-vitamins.jpg
 
 The Brief: 
-In this assignment, we will be working on a multi-class classification problem. You will have to build a model that can predict disease diagnosis due to vitamin deficiency for patient based on their personal information and conditions. The results of your model will be used for offering personalised vitamin intake plan to patients.
+In this assignment, we will be working on a multi-class classification problem. 
+You will have to build a model that can predict disease diagnosis due to 
+vitamin deficiency for patient based on their personal information and conditions. 
+The results of your model will be used for offering personalised vitamin intake plan to patients.
 
 Assignment:
-You will have to design and run your own experiments for this project. You will have to recommend which performance metrics are good fit for this business goal. You can use any algorithm of your choice (only the ones that are available in the Sklearn package) and tune any hyperparameters.
+You will have to design and run your own experiments for this project. 
+You will have to recommend which performance metrics are good fit for this business goal. 
+You can use any algorithm of your choice (only the ones that
+are available in the Sklearn package) and tune any hyperparameters.
 
 You need to perform (and submit) at least 4 different experiments. You can do more if you wish.
 
@@ -45,24 +51,30 @@ This assignment requires you to run multiple notebooks with the following instru
 
 EDA Notebook:
 Define the business use case and users for your models. 
-Perform exploratory data analysis on the dataset. 
+Perform exploratory data analysis on the dataset.
+
 Preparation Notebook:
 Apply data transformation, data cleansing and feature engineering required for training ML models
 Pick any number of numerical and/or categorical features of your choice from the dataset
+
 Baseline Notebook:
 Assess the performance of a baseline model using appropriate metrics
+
 Experiment 1 Notebook: 
 Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
 Train a ML models with hyperperparameter tuning
 Make recommendations for next the experiment
+
 Experiment 2 Notebook: 
 Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
 Train a ML models with hyperperparameter tuning
 Make recommendations for next the experiment
+
 Experiment 3 Notebook: 
 Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
 Train a ML models with hyperperparameter tuning
 Make recommendations for next the experiment
+
 Experiment 4 Notebook: 
 Perform any additional analysis, data preparation, feature selection, feature engineering you deem necessary
 Train a ML models with hyperperparameter tuning

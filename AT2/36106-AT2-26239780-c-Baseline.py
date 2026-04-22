@@ -124,6 +124,7 @@ display(
     )
 )
 
+
 # %% [markdown]
 # ### A.1 Generate Predictions with Baseline Model
 #
@@ -136,7 +137,7 @@ display(
 # | Order | Rule                             | Prediction            | Why                                                                 |
 # |-------|----------------------------------|-----------------------|---------------------------------------------------------------------|
 # | 1     | `symptoms_count == 0`            | Healthy               | EDA: healthy patients cluster at 0 symptoms, disease patients >=1.   |
-# | 2     | `Peripheral neuropathy == 1`     | Anemia                | B12-deficiency anemia produces peripheral neuropathy.               |
+# | 2     | `Peripheral neuropathy == 1` AND `has_muscle_weakness == 0` | Anemia   | B12-deficiency anemia produces neuropathy. Excluding muscle weakness routes Rickets/Osteomalacia patients (who often show BOTH) to the has_bone_pain rule below. |
 # | 3     | `has_bone_pain == 1`             | Rickets_Osteomalacia  | Diffuse bone pain is a hallmark of osteomalacia.                    |
 # | 4     | `has_night_blindness == 1`       | Night_Blindness       | Pathognomonic symptom of vitamin A deficiency.                      |
 # | 5     | `has_fatigue == 1`               | Scurvy                | Weak rule - fatigue is nonspecific. Flagged for improvement.        |
@@ -156,7 +157,7 @@ def rule_based_baseline(X: pd.DataFrame) -> np.ndarray:
 
     # Rules in priority order
     apply_rule(X["symptoms_count"] == 0,       "Healthy")
-    apply_rule(X["Peripheral neuropathy"] == 1, "Anemia")
+    apply_rule((X["Peripheral neuropathy"] == 1) & (X["has_muscle_weakness"] == 0), "Anemia")
     apply_rule(X["has_bone_pain"] == 1,         "Rickets_Osteomalacia")
     apply_rule(X["has_night_blindness"] == 1,   "Night_Blindness")
     apply_rule(X["has_fatigue"] == 1,           "Scurvy")
@@ -168,6 +169,7 @@ y_pred_val   = rule_based_baseline(X_val)
 y_pred_test  = rule_based_baseline(X_test)
 
 print("Baseline predictions generated on train / val / test.")
+
 
 # %% [markdown]
 # ### A.2 Selection of Performance Metrics
@@ -214,6 +216,7 @@ def evaluate(y_true, y_pred, split_name: str):
                              columns=[f"pred_{n}" for n in label_names])
     display(cm_df)
     return {"accuracy": acc, "balanced_accuracy": bacc, "macro_f1": f1m, "weighted_f1": f1w}
+
 
 # %%
 performance_metrics_explanations = """
