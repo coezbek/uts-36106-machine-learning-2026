@@ -96,6 +96,57 @@ from sklearn.metrics import (
 np.random.seed(42)
 
 
+# %%
+def plot_confusion_matrix(cm, label_names, title="Confusion matrix (rows=true, cols=predicted)"):
+    """Return an Altair heatmap coloured by row percentage, with count and % annotations."""
+    n = len(label_names)
+    row_totals = cm.sum(axis=1)
+    col_totals = cm.sum(axis=0)
+    rows = []
+    for i in range(n):
+        for j in range(n):
+            count = int(cm[i, j])
+            rt = int(row_totals[i])
+            pct = count / rt * 100 if rt > 0 else 0.0
+            rows.append({
+                "true_label": f"{label_names[i]} (n={rt})",
+                "pred_label": f"{label_names[j]} (n={int(col_totals[j])})",
+                "true_order": i,
+                "pred_order": j,
+                "count": count,
+                "row_pct": round(pct, 1),
+                "pct_str": f"{pct:.0f}%",
+            })
+    df_cm = pd.DataFrame(rows)
+    true_sort = [f"{label_names[i]} (n={int(row_totals[i])})" for i in range(n)]
+    pred_sort = [f"{label_names[j]} (n={int(col_totals[j])})" for j in range(n)]
+    sz = min(80 * n, 480)
+    base = alt.Chart(df_cm).properties(title=title, width=sz, height=sz)
+    rect = base.mark_rect().encode(
+        x=alt.X("pred_label:N", sort=pred_sort, title="Predicted"),
+        y=alt.Y("true_label:N", sort=true_sort, title="Actual"),
+        color=alt.Color("row_pct:Q",
+                        scale=alt.Scale(scheme="blues", domain=[0, 100]),
+                        legend=alt.Legend(title="Row %")),
+        tooltip=["true_label:N", "pred_label:N",
+                 alt.Tooltip("count:Q", title="Count"),
+                 alt.Tooltip("row_pct:Q", title="Row %", format=".1f")],
+    )
+    fg = alt.condition(alt.datum.row_pct > 55, alt.value("white"), alt.value("black"))
+    text_count = base.mark_text(fontWeight="bold", fontSize=12, dy=-8).encode(
+        x=alt.X("pred_label:N", sort=pred_sort),
+        y=alt.Y("true_label:N", sort=true_sort),
+        text=alt.Text("count:Q"),
+        color=fg,
+    )
+    text_pct = base.mark_text(fontSize=10, dy=8).encode(
+        x=alt.X("pred_label:N", sort=pred_sort),
+        y=alt.Y("true_label:N", sort=true_sort),
+        text=alt.Text("pct_str:N"),
+        color=fg,
+    )
+    return (rect + text_count + text_pct).configure_axis(labelLimit=200)
+
 
 # %% [markdown]
 # ---
@@ -527,11 +578,8 @@ y_pred_val_w  = winner_model.predict(X_val[winner_cols])
 y_pred_test_w = winner_model.predict(X_test[winner_cols])
 
 cm_val = confusion_matrix(y_val, y_pred_val_w, labels=range(len(label_names)))
-cm_df  = pd.DataFrame(cm_val,
-                      index=[f"true_{n}" for n in label_names],
-                      columns=[f"pred_{n}" for n in label_names])
 print(f"\nConfusion matrix on validation (winner = {winner['model']} / {winner['config']}):")
-display(cm_df)
+display(plot_confusion_matrix(cm_val, label_names, title=f"Validation — {winner['model']} / {winner['config']}"))
 
 test_metrics = evaluate_preds(y_test, y_pred_test_w)
 print("\nWinner test-split metrics (sanity check only, do not tune against test):")
