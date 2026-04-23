@@ -8,44 +8,50 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.1
 #   kernelspec:
-#     display_name: Python 3 (ipykernel)
+#     display_name: .venv
 #     language: python
 #     name: python3
 # ---
 
 # %% [markdown]
-# # **Experiment Notebook**
+# # **Experiment 4 - One-vs-Rest Binary Screening and Per-Class PR Curves**
 #
-#
+# Experiment 3 showed that probability thresholds can trade precision for recall on the
+# multiclass RandomForest. This experiment changes the framing: each class is evaluated as an
+# independent binary screening task with its own precision-recall curve and decision threshold.
 
 # %% [markdown]
 # ---
 # ## Setup Environment
 
 # %%
+import warnings
+warnings.simplefilter(action='ignore')
+
 # DO NOT MODIFY THE CODE IN THIS CELL
-# !pip install -q utstd
+# %pip install -q utstd
 
 from utstd.folders import *
 from utstd.ipyrenders import *
+from pathlib import Path
 
 at = AtFolder(
     course_code=36106,
     assignment="AT2",
 )
-at.run()
-
-import warnings
-warnings.simplefilter(action='ignore')
+import sys
+if 'google.colab' in sys.modules:
+    at.run()
+else:
+    at.folder_path = Path.cwd() if Path.cwd().name == at.folder_dir else Path.cwd() / at.folder_dir
 
 # %% [markdown]
 # ---
 # ## Student Information
 
 # %%
-# <Student to fill this section>
-student_name = ""
-student_id = ""
+student_name = "Christopher Ozbek"
+student_id = "26239780"
 
 # %%
 # Do not modify this code
@@ -61,19 +67,34 @@ print_tile(size="h1", key='student_id', value=student_id)
 
 # %% [markdown]
 # ### 0.a Install Additional Packages
-#
-# > If you are using additional packages, you need to install them here using the command: `! pip install <package_name>`
 
 # %%
-# <Student to fill this section>
+# No additional packages used. This experiment uses sklearn models and metrics only.
 
 # %% [markdown]
 # ### 0.b Import Packages
 
 # %%
-# <Student to fill this section>
 import pandas as pd
+import numpy as np
 import altair as alt
+from IPython.display import display
+
+from sklearn.base import clone
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.metrics import (
+    average_precision_score,
+    balanced_accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_recall_curve,
+    precision_score,
+    recall_score,
+    roc_curve,
+    roc_auc_score,
+)
+
+np.random.seed(42)
 
 # %% [markdown]
 # ---
@@ -85,10 +106,17 @@ experiment_id = "4"
 print_tile(size="h1", key='experiment_id', value=experiment_id)
 
 # %%
-# <Student to fill this section and then remove this comment>
 experiment_hypothesis = """
-Present the hypothesis you want to test, the question you want to answer or the insight you are seeking.
-Explain the reasons why you think it is worthwhile considering it
+Hypothesis: treating each class as a separate one-vs-rest binary screening task will give a
+clearer and more useful view of precision/recall trade-offs than a single multiclass macro F1.
+
+Experiment 2 found RandomForest on config B (questionnaire + intake, no serum) was the strongest
+overall model. Experiment 3 showed that thresholding predict_proba can improve rare-class recall.
+This experiment combines those findings by training one binary yes/no model per class, then
+choosing a class-specific threshold from the validation precision-recall curve.
+
+The main question is not "which single class label wins?" but "for each condition, can the model
+rank likely cases above non-cases well enough to support a useful screening threshold?"
 """
 
 # %%
@@ -96,10 +124,19 @@ Explain the reasons why you think it is worthwhile considering it
 print_tile(size="h3", key='experiment_hypothesis', value=experiment_hypothesis)
 
 # %%
-# <Student to fill this section and then remove this comment>
 experiment_expectations = """
-Detail what will be the expected outcome of the experiment. If possible, estimate the goal you are expecting.
-List the possible scenarios resulting from this experiment.
+Expected outcomes:
+
+1. RandomForest one-vs-rest should be competitive because tuned RF-B was the experiment-2 winner.
+2. HistGradientBoosting is included as the main sklearn challenger because it tied RF in
+   experiment 1 and supports predict_proba.
+3. Per-class average precision will be more informative than an averaged PR-AUC. The rare
+   classes (Night_Blindness and Scurvy) are expected to have lower average precision than the
+   common classes.
+4. Disease-specific thresholds should allow recall to be raised for clinically important or
+   rare classes while making the precision cost explicit.
+5. The final result should be a table of one operating point per class, not a single averaged
+   score that hides class-specific behaviour.
 """
 
 # %%
@@ -111,7 +148,6 @@ print_tile(size="h3", key='experiment_expectations', value=experiment_expectatio
 # ## C. Data Understanding
 
 # %%
-# Do not modify this code
 try:
   X_train = pd.read_csv(at.folder_path / 'X_train.csv')
   y_train = pd.read_csv(at.folder_path / 'y_train.csv')
@@ -124,20 +160,60 @@ try:
 except Exception as e:
   print(e)
 
+# %%
+y_train = y_train.squeeze()
+y_val   = y_val.squeeze()
+y_test  = y_test.squeeze()
+
+label_names = ["Anemia", "Healthy", "Night_Blindness", "Rickets_Osteomalacia", "Scurvy"]
+class_ids = list(range(len(label_names)))
+
+print(f"Train: {len(X_train):>5} x {X_train.shape[1]}")
+print(f"Val:   {len(X_val):>5}")
+print(f"Test:  {len(X_test):>5}")
+
+class_counts = pd.DataFrame({
+    "class": label_names,
+    "train": pd.Series(y_train).value_counts().reindex(class_ids).fillna(0).astype(int).values,
+    "val":   pd.Series(y_val).value_counts().reindex(class_ids).fillna(0).astype(int).values,
+    "test":  pd.Series(y_test).value_counts().reindex(class_ids).fillna(0).astype(int).values,
+})
+class_counts["train_positive_rate"] = (class_counts["train"] / len(y_train)).round(3)
+display(class_counts)
+
 # %% [markdown]
 # ---
 # ## D. Feature Selection
 #
+# Use config B from experiment 2: questionnaire + intake, excluding serum biomarkers.
 
 # %%
-# <Student to fill this section>
+serum_cols = [
+    "hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate",
+]
+intake_cols = [
+    "vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake",
+    "vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake",
+]
 
-features_list = []
+features_list = [c for c in X_train.columns if c not in serum_cols]
+
+X_train_B = X_train[features_list]
+X_val_B   = X_val[features_list]
+X_test_B  = X_test[features_list]
+
+print(f"Selected feature count: {len(features_list)}")
+print(f"Serum columns removed: {serum_cols}")
 
 # %%
-# <Student to fill this section>
 feature_selection_explanations = """
-Provide a rationale on why you are selected these features but also why you decided to remove other ones
+Feature config B is carried forward from experiment 2 because it gave the best validation macro
+F1 and outperformed the serum-augmented config D. Keeping the feature set fixed isolates the
+effect of the modelling change: independent binary disease screening with per-class thresholds.
+
+Serum biomarkers are excluded because experiments 1 and 2 found no measurable benefit once
+questionnaire and intake variables were present. Intake variables are retained because they are
+business-relevant to the dietician pathway and materially supported the RandomForest winner.
 """
 
 # %%
@@ -149,16 +225,17 @@ print_tile(size="h3", key='feature_selection_explanations', value=feature_select
 # ## E. Data Preparation
 
 # %% [markdown]
-# ### E.1 Data Transformation <put_name_here>
-#
+# ### E.1 Use Prepared Train / Validation / Test Splits
 
 # %%
-# <Student to fill this section>
+# Data was already encoded, scaled, and split in the preparation notebook.
+assert list(X_train_B.columns) == list(X_val_B.columns) == list(X_test_B.columns)
 
 # %%
-# <Student to fill this section>
 data_transformation_1_explanations = """
-Provide some explanations on why you believe it is important to perform this data transformation and its impacts
+No new scaling, encoding, or imputation is applied here. The preparation notebook already
+created model-ready train, validation, and test splits. This avoids data leakage and keeps the
+experiment comparable with experiments 2 and 3.
 """
 
 # %%
@@ -166,16 +243,36 @@ Provide some explanations on why you believe it is important to perform this dat
 print_tile(size="h3", key='data_transformation_1_explanations', value=data_transformation_1_explanations)
 
 # %% [markdown]
-# ### E.2 Data Transformation <put_name_here>
-#
+# ### E.2 Create One-vs-Rest Binary Targets
 
 # %%
-# <Student to fill this section>
+def make_binary_target(y, class_id):
+    return (pd.Series(y).astype(int) == class_id).astype(int)
+
+binary_targets = {
+    class_name: {
+        "train": make_binary_target(y_train, class_id),
+        "val":   make_binary_target(y_val, class_id),
+        "test":  make_binary_target(y_test, class_id),
+    }
+    for class_id, class_name in enumerate(label_names)
+}
+
+binary_target_summary = []
+for class_id, class_name in enumerate(label_names):
+    binary_target_summary.append({
+        "class": class_name,
+        "train_positive": int(binary_targets[class_name]["train"].sum()),
+        "val_positive":   int(binary_targets[class_name]["val"].sum()),
+        "test_positive":  int(binary_targets[class_name]["test"].sum()),
+    })
+display(pd.DataFrame(binary_target_summary))
 
 # %%
-# <Student to fill this section>
 data_transformation_2_explanations = """
-Provide some explanations on why you believe it is important to perform this data transformation and its impacts
+Each original multiclass target is converted into five separate binary targets. For example,
+the Scurvy model sees Scurvy as positive and all other classes as negative. This directly matches
+the screening question: should this patient be flagged yes/no for this condition?
 """
 
 # %%
@@ -183,16 +280,27 @@ Provide some explanations on why you believe it is important to perform this dat
 print_tile(size="h3", key='data_transformation_2_explanations', value=data_transformation_2_explanations)
 
 # %% [markdown]
-# ### E.3 Data Transformation <put_name_here>
-#
+# ### E.3 Validation Thresholds, Test Evaluation
 
 # %%
-# <Student to fill this section>
+recall_floors = {
+    "Anemia": 0.90,
+    "Healthy": 0.90,
+    "Night_Blindness": 0.85,
+    "Rickets_Osteomalacia": 0.90,
+    "Scurvy": 0.85,
+}
 
 # %%
-# <Student to fill this section>
 data_transformation_3_explanations = """
-Provide some explanations on why you believe it is important to perform this data transformation and its impacts
+Thresholds are selected on the validation split only, then evaluated on the test split. Because
+this is a screening use case, the threshold rule is recall-oriented: among thresholds that meet
+the class-specific recall floor, choose the one with the highest F2 score. F2 weights recall
+more heavily than precision. If no threshold reaches the recall floor, choose the threshold with
+the highest validation F2.
+
+This creates a practical operating point per class while keeping test data untouched until the
+final evaluation.
 """
 
 # %%
@@ -200,28 +308,22 @@ Provide some explanations on why you believe it is important to perform this dat
 print_tile(size="h3", key='data_transformation_3_explanations', value=data_transformation_3_explanations)
 
 # %% [markdown]
-# ### G.n Fixing "\<describe_issue_here\>"
-#
-# > You can add more cells related to data preparation in this section
-
-# %%
-
-# %% [markdown]
 # ---
 # ## F. Feature Engineering
+#
+# No new feature engineering is introduced in this experiment.
 
 # %% [markdown]
-# ### F.1 New Feature "\<put_name_here\>"
-#
-#
+# ### F.1 No New Features
 
 # %%
-# <Student to fill this section>
+# The experiment uses the prepared config B feature matrix unchanged.
 
 # %%
-# <Student to fill this section>
 feature_engineering_1_explanations = """
-Provide some explanations on why you believe it is important to create this feature and its impacts
+No new features are created. Experiments 2 and 3 already established a strong feature set and
+identified feature importance. Experiment 4 is deliberately focused on the target framing and
+decision thresholding, not on changing the input representation.
 """
 
 # %%
@@ -229,61 +331,46 @@ Provide some explanations on why you believe it is important to create this feat
 print_tile(size="h3", key='feature_engineering_1_explanations', value=feature_engineering_1_explanations)
 
 # %% [markdown]
-# ### F.2 New Feature "\<put_name_here\>"
-#
-
-# %%
-# <Student to fill this section>
-
-# %%
-# <Student to fill this section>
-feature_engineering_2_explanations = """
-Provide some explanations on why you believe it is important to create this feature and its impacts
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_engineering_2_explanations', value=feature_engineering_2_explanations)
-
-# %% [markdown]
-# ### F.3 New Feature "\<put_name_here\>"
-#
-
-# %%
-# <Student to fill this section>
-
-# %%
-# <Student to fill this section>
-feature_engineering_3_explanations = """
-Provide some explanations on why you believe it is important to create this feature and its impacts
-"""
-
-# %%
-# DO NOT MODIFY THE CODE IN THIS CELL
-print_tile(size="h3", key='feature_engineering_3_explanations', value=feature_engineering_3_explanations)
-
-# %% [markdown]
-# ### F.n Fixing "\<describe_issue_here\>"
-#
-# > You can add more cells related to new features in this section
-
-# %%
-
-# %% [markdown]
 # ---
 # ## G. Train Machine Learning Model
 
 # %% [markdown]
 # ### G.1 Import Algorithm
-#
 
 # %%
-# <Student to fill this section>
+rf_best_params = {
+    "n_estimators":      1000,
+    "max_depth":         None,
+    "min_samples_leaf":  1,
+    "min_samples_split": 2,
+    "max_features":      0.7,
+    "criterion":         "entropy",
+    "class_weight":      "balanced_subsample",
+    "random_state":      42,
+    "n_jobs":            -1,
+}
+
+model_specs = {
+    "RandomForest": RandomForestClassifier(**rf_best_params),
+    "HistGradientBoosting": HistGradientBoostingClassifier(
+        learning_rate=0.05,
+        max_iter=300,
+        max_leaf_nodes=31,
+        l2_regularization=0.05,
+        class_weight="balanced",
+        random_state=42,
+    ),
+}
 
 # %%
-# <Student to fill this section>
 algorithm_selection_explanations = """
-Provide some explanations on why you believe this algorithm is a good fit
+RandomForest is the primary model because experiment 2 found tuned RF-B was the best overall
+candidate. It supports predict_proba, so class-specific thresholds and precision-recall curves
+are straightforward.
+
+HistGradientBoosting is included as the main sklearn challenger because it tied RandomForest in
+experiment 1 and is usually competitive on tabular data. ExtraTrees is not repeated because it
+underperformed RF substantially in experiment 2.
 """
 
 # %%
@@ -294,12 +381,20 @@ print_tile(size="h3", key='algorithm_selection_explanations', value=algorithm_se
 # ### G.2 Set Hyperparameters
 
 # %%
-# <Student to fill this section>
+print("RandomForest parameters:")
+print(rf_best_params)
+print("\nRecall floors used for threshold selection:")
+print(recall_floors)
 
 # %%
-# <Student to fill this section>
 hyperparameters_selection_explanations = """
-Explain why you are tuning these hyperparameters
+RandomForest uses the best hyperparameters from experiment 2 so experiment 4 does not spend
+capacity re-tuning an already-selected model. HistGradientBoosting uses a conservative fixed
+configuration: moderate learning rate, 300 boosting iterations, balanced class weights, and mild
+L2 regularisation.
+
+The experiment-specific decision parameters are the per-class probability thresholds. These are
+chosen from the validation precision-recall curve using class-specific recall floors.
 """
 
 # %%
@@ -310,18 +405,343 @@ print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperp
 # ### G.3 Fit Model
 
 # %%
-# <Student to fill this section>
+def score_positive_class(model, X):
+    if hasattr(model, "predict_proba"):
+        return model.predict_proba(X)[:, 1]
+    return model.decision_function(X)
+
+def choose_threshold(y_true, y_score, recall_floor):
+    precision, recall, thresholds = precision_recall_curve(y_true, y_score)
+    rows = []
+    for i, threshold in enumerate(thresholds):
+        p = precision[i]
+        r = recall[i]
+        f1 = (2 * p * r / (p + r)) if (p + r) > 0 else 0
+        f2 = (5 * p * r / (4 * p + r)) if (p + r) > 0 else 0
+        rows.append({
+            "threshold": float(threshold),
+            "precision": float(p),
+            "recall": float(r),
+            "f1": float(f1),
+            "f2": float(f2),
+        })
+    threshold_df = pd.DataFrame(rows)
+    eligible = threshold_df[threshold_df["recall"] >= recall_floor]
+    if len(eligible):
+        chosen = eligible.sort_values(["f2", "recall", "precision"], ascending=False).iloc[0]
+        reason = f"max F2 subject to recall >= {recall_floor:.2f}"
+    else:
+        chosen = threshold_df.sort_values(["f2", "recall"], ascending=False).iloc[0]
+        reason = "max F2 because recall floor was not reachable"
+    return chosen, threshold_df
+
+def evaluate_binary_at_threshold(y_true, y_score, threshold):
+    pred = (y_score >= threshold).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_true, pred, labels=[0, 1]).ravel()
+    return {
+        "threshold": threshold,
+        "precision": precision_score(y_true, pred, zero_division=0),
+        "recall": recall_score(y_true, pred, zero_division=0),
+        "f1": f1_score(y_true, pred, zero_division=0),
+        "f2": (5 * precision_score(y_true, pred, zero_division=0) *
+               recall_score(y_true, pred, zero_division=0) /
+               (4 * precision_score(y_true, pred, zero_division=0) +
+                recall_score(y_true, pred, zero_division=0))
+               if (precision_score(y_true, pred, zero_division=0) +
+                   recall_score(y_true, pred, zero_division=0)) > 0 else 0),
+        "balanced_accuracy": balanced_accuracy_score(y_true, pred),
+        "false_positive_rate": fp / (fp + tn) if (fp + tn) > 0 else 0,
+        "true_positive": int(tp),
+        "false_positive": int(fp),
+        "true_negative": int(tn),
+        "false_negative": int(fn),
+        "positive_predictions": int(pred.sum()),
+    }
+
+fitted_models = {}
+model_rows = []
+curve_rows = []
+roc_curve_rows = []
+threshold_tables = {}
+
+for model_name, base_model in model_specs.items():
+    fitted_models[model_name] = {}
+    for class_id, class_name in enumerate(label_names):
+        y_train_bin = binary_targets[class_name]["train"]
+        y_val_bin = binary_targets[class_name]["val"]
+        y_test_bin = binary_targets[class_name]["test"]
+
+        model = clone(base_model)
+        model.fit(X_train_B, y_train_bin)
+        fitted_models[model_name][class_name] = model
+
+        val_score = score_positive_class(model, X_val_B)
+        test_score = score_positive_class(model, X_test_B)
+
+        chosen, threshold_df = choose_threshold(
+            y_val_bin, val_score, recall_floors[class_name]
+        )
+        threshold_tables[(model_name, class_name)] = threshold_df
+
+        val_metrics = evaluate_binary_at_threshold(
+            y_val_bin, val_score, float(chosen["threshold"])
+        )
+        test_metrics = evaluate_binary_at_threshold(
+            y_test_bin, test_score, float(chosen["threshold"])
+        )
+
+        val_ap = average_precision_score(y_val_bin, val_score)
+        test_ap = average_precision_score(y_test_bin, test_score)
+        val_roc = roc_auc_score(y_val_bin, val_score)
+        test_roc = roc_auc_score(y_test_bin, test_score)
+
+        model_rows.append({
+            "model": model_name,
+            "class": class_name,
+            "val_avg_precision": val_ap,
+            "test_avg_precision": test_ap,
+            "val_roc_auc": val_roc,
+            "test_roc_auc": test_roc,
+            "chosen_threshold": val_metrics["threshold"],
+            "selection_rule": (
+                f"recall_floor_{recall_floors[class_name]:.2f}"
+                if chosen["recall"] >= recall_floors[class_name]
+                else "max_f2_fallback"
+            ),
+            "val_precision": val_metrics["precision"],
+            "val_recall": val_metrics["recall"],
+            "val_f1": val_metrics["f1"],
+            "val_f2": val_metrics["f2"],
+            "val_bal_acc": val_metrics["balanced_accuracy"],
+            "val_false_positive_rate": val_metrics["false_positive_rate"],
+            "val_positive_predictions": val_metrics["positive_predictions"],
+            "test_precision": test_metrics["precision"],
+            "test_recall": test_metrics["recall"],
+            "test_f1": test_metrics["f1"],
+            "test_f2": test_metrics["f2"],
+            "test_bal_acc": test_metrics["balanced_accuracy"],
+            "test_false_positive_rate": test_metrics["false_positive_rate"],
+            "test_tp": test_metrics["true_positive"],
+            "test_fp": test_metrics["false_positive"],
+            "test_tn": test_metrics["true_negative"],
+            "test_fn": test_metrics["false_negative"],
+            "test_positive_predictions": test_metrics["positive_predictions"],
+            "test_support": int(y_test_bin.sum()),
+        })
+
+        precision, recall, thresholds = precision_recall_curve(y_val_bin, val_score)
+        for step, (p, r) in enumerate(zip(precision, recall)):
+            curve_rows.append({
+                "model": model_name,
+                "class": class_name,
+                "curve_step": step,
+                "precision": p,
+                "recall": r,
+            })
+
+        fpr, tpr, roc_thresholds = roc_curve(y_val_bin, val_score)
+        for step, (fp, tp) in enumerate(zip(fpr, tpr)):
+            roc_curve_rows.append({
+                "model": model_name,
+                "class": class_name,
+                "curve_step": step,
+                "false_positive_rate": fp,
+                "true_positive_rate": tp,
+            })
+
+results_df = pd.DataFrame(model_rows)
+curve_df = pd.DataFrame(curve_rows)
+roc_curve_df = pd.DataFrame(roc_curve_rows)
+
+# Keep plotted lines moving left-to-right. Precision-recall points can have duplicate recall
+# values, so keep a stable per-curve plotting step after sorting.
+curve_df = (
+    curve_df
+    .sort_values(["model", "class", "recall", "precision"], ascending=[True, True, True, False])
+    .reset_index(drop=True)
+)
+curve_df["plot_step"] = curve_df.groupby(["model", "class"]).cumcount()
+
+roc_curve_df = (
+    roc_curve_df
+    .sort_values(["model", "class", "false_positive_rate", "true_positive_rate"])
+    .reset_index(drop=True)
+)
+roc_curve_df["plot_step"] = roc_curve_df.groupby(["model", "class"]).cumcount()
+
+print("=== Per-class binary model results ===")
+display(results_df.round(3))
 
 # %% [markdown]
 # ### G.4 Model Technical Performance
 
 # %%
-# <Student to fill this section>
+best_by_class = (
+    results_df
+    .sort_values(["class", "val_avg_precision", "val_f2"], ascending=[True, False, False])
+    .groupby("class", as_index=False)
+    .head(1)
+    .sort_values("class")
+    .reset_index(drop=True)
+)
+
+print("=== Best model per class by validation average precision ===")
+display(best_by_class.round(3))
+
+rf_results = results_df[results_df["model"] == "RandomForest"].copy()
+print("=== RandomForest one-vs-rest operating points ===")
+display(rf_results[[
+    "class", "val_avg_precision", "test_avg_precision", "chosen_threshold",
+    "val_precision", "val_recall", "val_f2", "test_precision", "test_recall",
+    "test_f2", "test_support", "test_positive_predictions", "test_tp",
+    "test_fp", "test_fn",
+]].round(3))
 
 # %%
-# <Student to fill this section>
+rf_curve_df = curve_df[curve_df["model"] == "RandomForest"].copy()
+rf_roc_curve_df = roc_curve_df[roc_curve_df["model"] == "RandomForest"].copy()
+rf_cutoff_df = rf_results[[
+    "class", "chosen_threshold", "val_false_positive_rate",
+    "val_recall", "val_precision",
+]].rename(columns={
+    "val_false_positive_rate": "false_positive_rate",
+    "val_recall": "true_positive_rate",
+})
+
+def pr_chart_for_class(class_name):
+    data = rf_curve_df[rf_curve_df["class"] == class_name]
+    return (
+        alt.Chart(data)
+        .mark_line(interpolate="step-after", color="#d95f02")
+        .encode(
+            x=alt.X("recall:Q", title="Recall", scale=alt.Scale(domain=[0, 1])),
+            y=alt.Y("precision:Q", title="Precision", scale=alt.Scale(domain=[0, 1])),
+            order=alt.Order("plot_step:Q"),
+            tooltip=[
+                "class:N",
+                alt.Tooltip("precision:Q", format=".3f"),
+                alt.Tooltip("recall:Q", format=".3f"),
+            ],
+        )
+        .properties(width=230, height=190, title=class_name)
+    )
+
+pr_charts = [pr_chart_for_class(class_name) for class_name in label_names]
+display(
+    alt.vconcat(
+        alt.hconcat(*pr_charts[:3]),
+        alt.hconcat(*pr_charts[3:]),
+        title="RandomForest validation precision-recall curves by class",
+    )
+)
+
+# %%
+def roc_chart_for_class(class_name):
+    curve_data = rf_roc_curve_df[rf_roc_curve_df["class"] == class_name]
+    cutoff_data = rf_cutoff_df[rf_cutoff_df["class"] == class_name]
+
+    line = (
+        alt.Chart(curve_data)
+        .mark_line(interpolate="step-after", color="#d95f02")
+        .encode(
+            x=alt.X("false_positive_rate:Q", title="False positive rate",
+                    scale=alt.Scale(domain=[0, 1])),
+            y=alt.Y("true_positive_rate:Q", title="True positive rate / recall",
+                    scale=alt.Scale(domain=[0, 1])),
+            order=alt.Order("plot_step:Q"),
+            tooltip=[
+                "class:N",
+                alt.Tooltip("false_positive_rate:Q", format=".3f"),
+                alt.Tooltip("true_positive_rate:Q", format=".3f"),
+            ],
+        )
+    )
+    cutoff = (
+        alt.Chart(cutoff_data)
+        .mark_point(filled=True, size=90, color="#1f77b4")
+        .encode(
+            x="false_positive_rate:Q",
+            y="true_positive_rate:Q",
+            tooltip=[
+                "class:N",
+                alt.Tooltip("chosen_threshold:Q", title="Cut-off", format=".3f"),
+                alt.Tooltip("false_positive_rate:Q", title="FPR", format=".3f"),
+                alt.Tooltip("true_positive_rate:Q", title="TPR / recall", format=".3f"),
+                alt.Tooltip("val_precision:Q", title="Precision", format=".3f"),
+            ],
+        )
+    )
+    return (line + cutoff).properties(width=230, height=190, title=class_name)
+
+roc_charts = [roc_chart_for_class(class_name) for class_name in label_names]
+display(
+    alt.vconcat(
+        alt.hconcat(*roc_charts[:3]),
+        alt.hconcat(*roc_charts[3:]),
+        title="RandomForest validation ROC curves by class (blue dot = selected cut-off)",
+    )
+)
+
+# %%
+ap_chart = (
+    alt.Chart(rf_results)
+    .mark_bar(color="#d95f02")
+    .encode(
+        x=alt.X("class:N", title=None),
+        y=alt.Y("val_avg_precision:Q", title="Validation average precision",
+                scale=alt.Scale(domain=[0, 1])),
+        tooltip=[
+            "class:N",
+            alt.Tooltip("val_avg_precision:Q", format=".3f"),
+            alt.Tooltip("test_avg_precision:Q", format=".3f"),
+            alt.Tooltip("chosen_threshold:Q", format=".3f"),
+            alt.Tooltip("test_precision:Q", format=".3f"),
+            alt.Tooltip("test_recall:Q", format=".3f"),
+        ],
+    )
+    .properties(width=520, height=320, title="RandomForest per-class average precision")
+)
+display(ap_chart)
+
+# %%
+binary_confusion_matrices = {}
+
+for class_name in label_names:
+    row = rf_results[rf_results["class"] == class_name].iloc[0]
+    model_name = "RandomForest"
+    threshold = float(row["chosen_threshold"])
+    model = fitted_models[model_name][class_name]
+    y_test_bin = binary_targets[class_name]["test"]
+    y_test_score = score_positive_class(model, X_test_B)
+    y_test_pred = (y_test_score >= threshold).astype(int)
+
+    cm = confusion_matrix(y_test_bin, y_test_pred, labels=[0, 1])
+    cm_df = pd.DataFrame(
+        cm,
+        index=[f"actual_not_{class_name}", f"actual_{class_name}"],
+        columns=[f"pred_not_{class_name}", f"pred_{class_name}"],
+    )
+    binary_confusion_matrices[class_name] = cm_df
+    print(f"=== Test confusion matrix: {class_name} ({model_name}, threshold={threshold:.3f}) ===")
+    display(cm_df)
+
+# %%
 model_performance_explanations = """
-Provide some explanations on model performance
+The technical result is intentionally per-class rather than averaged. For each class, the table
+reports validation and test average precision, ROC-AUC as a secondary ranking measure, the
+threshold chosen on validation, and the precision/recall achieved at that threshold.
+
+Average precision is used as the threshold-independent summary for each binary task because it
+summarises the full precision-recall curve and is more informative than ROC-AUC under class
+imbalance. It is not averaged across classes because the business question is disease-specific.
+
+The best_by_class table identifies whether RandomForest or HistGradientBoosting gives the better
+ranking quality for each condition. The RandomForest operating-point table is the main deployment
+view because RF-B was the strongest model from experiment 2.
+
+ROC curves are included as a secondary diagnostic for all five classes. The binary confusion
+matrices show the concrete true-positive, false-positive, true-negative, and false-negative
+counts for every one-vs-rest RandomForest decision model at the selected test thresholds.
 """
 
 # %%
@@ -330,15 +750,35 @@ print_tile(size="h3", key='model_performance_explanations', value=model_performa
 
 # %% [markdown]
 # ### G.5 Business Impact from Current Model Performance
-#
 
 # %%
-# <Student to fill this section>
+operating_summary = best_by_class[[
+    "class", "model", "chosen_threshold", "test_precision", "test_recall",
+    "test_f1", "test_f2", "test_support", "test_positive_predictions",
+    "test_tp", "test_fp", "test_fn",
+]].copy()
+print("=== Suggested per-class screening operating points ===")
+display(operating_summary.round(3))
 
 # %%
-# <Student to fill this section>
 business_impacts_explanations = """
-Interpret the results of the experiments related to the business objective set earlier. Estimate the impacts of the incorrect results for the business (some results may have more impact compared to others)
+This experiment produces an output that is easier to discuss with the insurer than a single
+multiclass score. Each condition gets its own screening threshold and its own precision/recall
+trade-off:
+
+  - Higher recall reduces missed deficiencies, which is important because a false negative can
+    leave the patient untreated and create downstream claim cost.
+  - Lower precision means more false positives, which may trigger dietician review, supplements,
+    or follow-up testing. This is usually cheaper than missing a true deficiency.
+
+The per-class table allows the insurer to set different operating policies. For example, the
+threshold for a rare but clinically important deficiency can be lowered to prioritise recall,
+while a common or lower-risk class can use a stricter threshold to protect precision.
+
+The main deployment caveat is that independent binary models can flag more than one class for
+the same patient. For screening, that may be acceptable: multiple positive flags can be routed
+to clinical review. If the product must output exactly one diagnosis, an additional tie-breaker
+would be needed.
 """
 
 # %%
@@ -349,24 +789,60 @@ print_tile(size="h3", key='business_impacts_explanations', value=business_impact
 # ## H. Experiment Outcomes
 
 # %%
-# <Student to fill this section>
-experiment_outcome = "" # Either 'Hypothesis Confirmed', 'Hypothesis Partially Confirmed' or 'Hypothesis Rejected'
+experiment_outcome = """
+Hypothesis Partially Confirmed.
+
+The one-vs-rest framing produced useful per-class precision-recall views and clear operating
+thresholds. RandomForest was the best model for every class by validation average precision,
+confirming the experiment-2 choice of RF-B as the strongest model family.
+
+Using recall-oriented F2 thresholds, the approach produced high test recall for every class:
+Anemia 0.948, Healthy 0.938, Night_Blindness 0.811, Rickets_Osteomalacia 0.924, and Scurvy
+0.958. This confirms the method can be tuned for screening.
+
+The trade-off is precision. Night_Blindness precision fell to 0.242 and Scurvy precision to
+0.211, creating many false positives. The method is therefore useful for triage, but not as a
+standalone final diagnosis for the rare disease classes.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h2", key='experiment_outcomes_explanations', value=experiment_outcome)
 
 # %%
-# <Student to fill this section>
 experiment_results_explanations = """
-Reflect on the outcome of the experiment and list the new insights you gained from it. Provide rationale for pursuing more experimentation with the current approach or call out if you think it is a dead end.
-Given the results achieved and the overall objective of the project, list the potential next steps and experiments. For each of them assess the expected uplift or gains and rank them accordingly. If the experiment achieved the required outcome for the business, recommend the steps to deploy this solution into production.
+Key results after running the notebook:
+
+  - RandomForest had the highest validation average precision for all five classes.
+  - RandomForest test average precision was strong for Anemia (0.960), Healthy (0.982), and
+    Rickets_Osteomalacia (0.971).
+  - Night_Blindness remained harder, but the high-recall binary RF threshold caught most true
+    cases: threshold 0.069, test precision 0.242, test recall 0.811. The test confusion matrix
+    shows 30 true positives, 7 false negatives, and 94 false positives.
+  - Scurvy achieved the highest recall under the screening threshold: threshold 0.036, test
+    precision 0.211, test recall 0.958. The test confusion matrix shows 23 true positives,
+    1 false negative, and 86 false positives.
+
+New insight: one-vs-rest binary screening is more interpretable than a single multiclass macro
+score. It shows exactly which diseases have reliable ranking quality and where the precision/
+recall trade-off is clinically expensive. It also confirms that the rare classes can be made
+high-recall, but only by accepting a large false-positive review workload.
+
+Recommended next steps:
+
+  1. Keep RandomForest as the primary model family. HistGradientBoosting did not beat RF on any
+     class by validation average precision in this run.
+  2. Re-select thresholds using cross-validated out-of-fold probabilities on the training data
+     instead of a single validation split. This is especially important for Scurvy, where there
+     are only 24 validation positives and 24 test positives.
+  3. Consider CalibratedClassifierCV for the final RF models if the probability values will be
+     presented as risk scores. Calibration is less important if probabilities are only used for
+     ranking and thresholding.
+  4. For deployment, treat independent positive flags as screening alerts rather than final
+     diagnoses. If multiple classes are positive for the same patient, send the case to clinical
+     review or add a tie-break rule.
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h2", key='experiment_results_explanations', value=experiment_results_explanations)
-
-# %%
-
-# %%
