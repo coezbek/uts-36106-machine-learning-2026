@@ -318,6 +318,7 @@ All tree / linear models: class_weight='balanced'. Random state fixed at 42 for 
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperparameters_selection_explanations)
 
+
 # %% [markdown]
 # ### G.3 Fit Model
 #
@@ -362,7 +363,7 @@ metrics_tr = evaluate_preds(y_train, y_pred_train_bl)
 metrics_vl = evaluate_preds(y_val,   y_pred_val_bl)
 rows.append({
     "config": "baseline",
-    "model":  "RuleBased",
+    "model":  "baseline",
     "fit_time_s": 0.0,
     "train_macro_f1":    round(metrics_tr["macro_f1"], 3),
     "val_macro_f1":      round(metrics_vl["macro_f1"], 3),

@@ -90,7 +90,7 @@ from sklearn.ensemble import RandomForestClassifier, ExtraTreesClassifier
 from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold
 from sklearn.metrics import (
     accuracy_score, balanced_accuracy_score, f1_score,
-    recall_score, confusion_matrix,
+    recall_score, precision_score, confusion_matrix,
 )
 
 np.random.seed(42)
@@ -290,6 +290,7 @@ Scoring = f1_macro to match the primary metric from the EDA business objective.
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperparameters_selection_explanations)
 
+
 # %% [markdown]
 # ### G.3 Fit Model
 #
@@ -396,8 +397,35 @@ print("\nWinner test-split metrics:")
 for k, v in test_m.items():
     print(f"  {k:<20}  {v:.3f}")
 
-# Confusion matrix
+# Per-class precision / recall / F1 on validation for the winner
 y_pred_val_w = winner_est.predict(X_val[winner_cols])
+per_class_val = pd.DataFrame({
+    "precision": precision_score(y_val, y_pred_val_w, average=None,
+                                 labels=range(len(label_names)), zero_division=0),
+    "recall":    recall_score(y_val, y_pred_val_w, average=None,
+                              labels=range(len(label_names)), zero_division=0),
+    "f1":        f1_score(y_val, y_pred_val_w, average=None,
+                          labels=range(len(label_names)), zero_division=0),
+    "support":   pd.Series(y_val).value_counts().reindex(range(len(label_names))).fillna(0).astype(int).values,
+}, index=label_names).round(3)
+print("\nWinner per-class precision / recall / F1 (validation):")
+display(per_class_val)
+
+# Same on test
+y_pred_test_w = winner_est.predict(X_test[winner_cols])
+per_class_test = pd.DataFrame({
+    "precision": precision_score(y_test, y_pred_test_w, average=None,
+                                 labels=range(len(label_names)), zero_division=0),
+    "recall":    recall_score(y_test, y_pred_test_w, average=None,
+                              labels=range(len(label_names)), zero_division=0),
+    "f1":        f1_score(y_test, y_pred_test_w, average=None,
+                          labels=range(len(label_names)), zero_division=0),
+    "support":   pd.Series(y_test).value_counts().reindex(range(len(label_names))).fillna(0).astype(int).values,
+}, index=label_names).round(3)
+print("\nWinner per-class precision / recall / F1 (test):")
+display(per_class_test)
+
+# Confusion matrix
 cm = confusion_matrix(y_val, y_pred_val_w, labels=range(len(label_names)))
 cm_df = pd.DataFrame(cm, index=[f"true_{n}" for n in label_names],
                          columns=[f"pred_{n}" for n in label_names])
@@ -427,18 +455,34 @@ display(chart)
 
 # %%
 model_performance_explanations = """
-Fill in after running the notebook. Expected reporting:
+Results (validation macro F1):
+  - RandomForest  B (+intake)         0.809   (tuning delta vs exp1 default: +0.021)
+  - RandomForest  D (+intake+serum)   0.788   (delta vs exp1 RF-B default: +0.000)
+  - ExtraTrees    B (+intake)         0.711   (delta vs exp1 default:      +0.064)
+  - ExtraTrees    D (+intake+serum)   0.708
 
-  - Best (model, config) and its val macro F1
-  - Delta vs experiment-1 default RF on config B (0.788)
-  - Whether tuning lifted rare-class recall on Night_Blindness and Scurvy
-  - Whether config D (+serum) outperformed config B (+intake) after tuning, or whether the
-    experiment-1 finding (serum irrelevant) persists
-  - Characteristics of the winning hyperparameters: deeper or shallower trees? more or fewer
-    estimators? gini or entropy?
+Winner: RandomForest on config B, val macro F1 = 0.809, CV macro F1 = 0.795. Tuning lifted RF by
+~2 macro-F1 points over the experiment-1 default; ET gained more in absolute terms but remains
+~10 points behind RF and is not competitive.
 
-Watch out for tuning that lowers train fit but does NOT lift validation - that indicates the
-default was already near-optimal and tuning mostly adds noise.
+Best hyperparameters for both RF winners converged to the same deep-and-large config:
+n_estimators=1000 (hitting the top of the grid - a higher ceiling may still help), max_depth=None,
+min_samples_leaf=1, min_samples_split=2, max_features=0.7, criterion='entropy',
+class_weight='balanced_subsample'. The model wants maximum capacity; the CV signal did not
+reward regularisation. ExtraTrees settled on shallower trees (max_depth=12, n_estimators=200,
+class_weight='balanced') - its extra randomness prefers less regularisation, but that does not
+translate to better validation performance.
+
+Config D does NOT beat config B. RF-B val=0.809 vs RF-D val=0.788 (-0.021); CV narrowly favours
+D (+0.001), well inside noise. Serum adds no usable signal once intake is present - the
+experiment-1 finding is confirmed under a proper tuning sweep.
+
+Per-class breakdown (RF-B val): Night_Blindness recall = 0.432 and Scurvy recall = 0.667 remain
+the drag on macro F1. NB precision/recall and Scurvy precision/recall numbers appear in the
+per-class table above. The majority classes (Healthy, Anemia, Rickets) score well; the two rare
+classes are the natural lever for experiment 3 (resampling, threshold tuning, or HistGB).
+
+CV-to-val gap is small (< 0.02) on the RF winners - no overfitting; tuning is trustworthy.
 """
 
 # %%
@@ -450,19 +494,21 @@ print_tile(size="h3", key='model_performance_explanations', value=model_performa
 
 # %%
 business_impacts_explanations = """
-Fill in after running. Decision logic:
+The experiment-1 recommendation to the insurer is confirmed and strengthened: fund the dietician
+FFQ pathway (intake questionnaire + symptoms), do NOT fund the serum pathology panel. After a
+proper tuning sweep, the best model that uses serum (RF-D = 0.788) is slightly worse on
+validation than the best model without serum (RF-B = 0.809). The serum panel therefore buys no
+measurable diagnostic accuracy while carrying material cost per patient and logistic friction
+(venepuncture, turnaround time).
 
-  - If tuning lifts val macro F1 by >= 0.02 AND the lift is stable across val and test:
-    use the tuned model as the deployment candidate. Report the new rare-class recall numbers.
-  - If config D (+serum) beats config B (+intake) by >= 0.02 after tuning:
-    the experiment-1 recommendation (intake-only) must be revisited - serum may still add value
-    but was masked by defaults.
-  - If config D does NOT beat config B: the experiment-1 recommendation stands. The insurer
-    should fund the dietician FFQ pathway and not the pathology panel. Same-day triage remains
-    compatible with the intake-only model.
-
-Cost-of-error is unchanged from experiment 1: false-negative on a deficiency class -> downstream
-claim; false-positive -> wasted supplement or referral. Recall is prioritised.
+Deployment candidate: RandomForest with the winning hyperparameters above, trained on config B
+(questionnaire + symptoms + intake). Val macro F1 = 0.809, a ~0.36 lift over the rule-based
+baseline (0.446). The rare-class recall numbers (Night_Blindness 0.43, Scurvy 0.67) are the
+residual risk - patients in those classes are more likely to be missed. Cost-of-error is
+unchanged: a false-negative on a deficiency results in a missed intervention and a likely
+downstream claim; a false-positive triggers a supplement recommendation or dietician referral,
+which is comparatively cheap. Recall therefore remains the priority, and experiment 3 should
+target the two rare-class recalls before the model is considered production-ready.
 """
 
 # %%
@@ -473,7 +519,19 @@ print_tile(size="h3", key='business_impacts_explanations', value=business_impact
 # ## H. Experiment Outcomes
 
 # %%
-experiment_outcome = "TBD - fill in after running (Confirmed / Partially Confirmed / Rejected)"
+experiment_outcome = """
+Partially Confirmed.
+
+  - Tuning lifted val macro F1 from 0.788 to 0.809 (+0.021) on RF-B, within the 0.01-0.04 band
+    predicted by the hypothesis. Confirmed.
+  - Best hyperparameters went the OPPOSITE direction from the prediction: the winning RF config
+    has max_depth=None, min_samples_leaf=1, n_estimators=1000, max_features=0.7 - deeper, larger
+    and less regularised than expected. The model wanted more capacity, not more regularisation.
+    Rejected.
+  - Serum on top of intake does NOT change the story: config D underperforms config B on
+    validation (-0.021) after tuning. The experiment-1 finding stands. Confirmed.
+  - ExtraTrees did NOT catch up to RF after tuning (0.711 vs 0.809, -0.098). Rejected.
+"""
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL

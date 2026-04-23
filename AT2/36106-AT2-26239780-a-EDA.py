@@ -1286,7 +1286,6 @@ print(f"\nIndependence check — expected variance if independent: "
       f"{len(cols) * df[cols].isna().mean().mean() * (1 - df[cols].isna().mean().mean()):.2f}")                                                                                                                                            
 print(f"Observed variance: {na_count.var():.2f}")                                                                                                                                                                                          
 
-
 # %%
 feature_5_insights = """The dietary lifestyle features (smoking_status, alcohol_consumption, exercise_level, diet_type)
 all have issues with missing values which are encoded as "Unknown" in the source dataset.
