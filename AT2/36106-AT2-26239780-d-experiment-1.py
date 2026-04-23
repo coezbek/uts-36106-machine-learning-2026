@@ -48,8 +48,11 @@ else:
 # ## Student Information
 
 # %%
+# Identify this submission for marking.
 student_name = "Christopher Özbek"
 student_id = "26239780"
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -75,6 +78,7 @@ print_tile(size="h1", key='student_id', value=student_id)
 # %%
 import pandas as pd
 import numpy as np
+# Altair is a charting library that works well with pandas dataframes.
 import altair as alt
 from IPython.display import display
 import time
@@ -91,6 +95,8 @@ from sklearn.metrics import (
 
 np.random.seed(42)
 
+
+
 # %% [markdown]
 # ---
 # ## A. Experiment Description
@@ -101,6 +107,7 @@ experiment_id = "1"
 print_tile(size="h1", key='experiment_id', value=experiment_id)
 
 # %%
+# My experiment hypothesis for Experiment 1 is:
 experiment_hypothesis = """
 Hypothesis: On top of the free-to-collect questionnaire data (demographics + lifestyle + GP-confirmed
 symptoms), adding dietician-derived intake features OR pathology-derived serum features will improve the
@@ -117,11 +124,13 @@ isolate the marginal value of each data source (dietician vs. labs) rather than 
 'rich data' arm. This directly answers the insurer's funding question.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_hypothesis', value=experiment_hypothesis)
 
 # %%
+# My experiment expectations for Experiment 1 are:
 experiment_expectations = """
 Expected outcomes (ordered by likelihood):
 
@@ -147,6 +156,7 @@ should be competitive if biomarkers drive the prediction (near-linear cut-offs).
 lag.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_expectations', value=experiment_expectations)
@@ -169,6 +179,7 @@ try:
 except Exception as e:
   print(e)
 
+
 # %%
 y_train = y_train.squeeze()
 y_val   = y_val.squeeze()
@@ -185,6 +196,7 @@ display(
     y_train.value_counts().rename(lambda i: label_names[i]).rename_axis("class").to_frame("count")
     .assign(share=lambda d: (d["count"] / d["count"].sum()).round(3))
 )
+
 
 # %% [markdown]
 # ---
@@ -231,12 +243,14 @@ assert set(cfg_C) - set(cfg_A) == set(serum_cols)
 # corresponding to its configuration.
 
 # %%
+# My data preparation explanation is:
 data_preparation_explanations = """
 No additional data preparation is applied in this experiment. The features were already encoded and
 scaled in the Preparation notebook. Experiment-specific feature selection is done by column-subsetting
 X_train / X_val / X_test to match each of the three configurations A, B, C.
 """
 # (No print_tile for this - the template expects E.1/E.2/E.3 but we have nothing to transform here.)
+
 
 # %% [markdown]
 # ---
@@ -254,6 +268,7 @@ X_train / X_val / X_test to match each of the three configurations A, B, C.
 # ### G.1 Import Algorithm
 
 # %%
+# Define the models to compare.
 models = {
     "LogReg":       LogisticRegression(multi_class="multinomial", class_weight="balanced",
                                        max_iter=2000, solver="lbfgs", random_state=42),
@@ -267,7 +282,10 @@ models = {
                                                    class_weight="balanced", random_state=42),
 }
 
+
+
 # %%
+# My algorithm selection explanation is:
 algorithm_selection_explanations = """
 Six sklearn algorithms chosen to span model families and give a diverse first read on the problem:
 
@@ -290,6 +308,8 @@ without resampling. Resampling is deliberately left to later experiments so the 
 clean.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='algorithm_selection_explanations', value=algorithm_selection_explanations)
@@ -304,6 +324,7 @@ print_tile(size="h3", key='algorithm_selection_explanations', value=algorithm_se
 # imbalanced tabular data at ~5k rows.
 
 # %%
+# My hyperparameter selection explanation is:
 hyperparameters_selection_explanations = """
 Hyperparameters are initialised from literature-informed defaults appropriate to this dataset:
 
@@ -323,6 +344,8 @@ All tree / linear models use class_weight='balanced' to mitigate the 4.6% / 3.0%
 imbalance without resampling. A focused hyperparameter search on the winning model family is
 deferred to experiment 2, where RandomizedSearchCV with StratifiedKFold will be applied.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -408,28 +431,45 @@ for cfg_name, cols in configs.items():
 
 results = pd.DataFrame(rows)
 
+
 # %% [markdown]
 # ### G.4 Model Technical Performance
 
 # %%
+# Display this checkpoint so the notebook output records the intermediate result.
 print("=== Full results (sorted by validation macro F1) ===")
 results_sorted = results.sort_values("val_macro_f1", ascending=False).reset_index(drop=True)
 display(results_sorted)
 
+
+
 # %%
+# Build a compact summary table for comparing the current result.
 print("\n=== Best model per configuration ===")
 best_per_cfg = results.loc[results.groupby("config")["val_macro_f1"].idxmax()].reset_index(drop=True)
 display(best_per_cfg)
 
-# %%
-print("\n=== Macro F1 matrix (rows=model, cols=config) ===")
-matrix = results.pivot(index="model", columns="config", values="val_macro_f1")
-display(matrix)
+
 
 # %%
-# Chart the matrix for the write-up
-chart_df = results.copy()
-chart = (
+# Display this checkpoint so the notebook output records the intermediate result.
+baseline_f1 = results[results["model"] == "baseline"]["val_macro_f1"].iloc[0]
+print("\n=== Macro F1 matrix (rows=model, cols=config) ===")
+print(f"Rule-based baseline val macro F1: {baseline_f1:.3f}")
+matrix = (
+    results[results["model"] != "baseline"]
+    .pivot(index="model", columns="config", values="val_macro_f1")
+    .round(3)
+)
+display(matrix)
+
+
+
+# %%
+# Chart the matrix for the write-up; baseline shown as a red dashed reference line.
+chart_df = results[results["model"] != "baseline"].copy()
+
+bars = (
     alt.Chart(chart_df)
     .mark_bar()
     .encode(
@@ -444,9 +484,33 @@ chart = (
                  alt.Tooltip("val_recall_NB:Q", format=".3f"),
                  alt.Tooltip("val_recall_Scurvy:Q", format=".3f")],
     )
+)
+
+baseline_rule = (
+    alt.Chart(pd.DataFrame({"y": [baseline_f1], "label": [f"Baseline {baseline_f1:.3f}"]}))
+    .mark_rule(color="red", strokeDash=[6, 3], strokeWidth=2)
+    .encode(
+        y=alt.Y("y:Q"),
+        tooltip=[alt.Tooltip("label:N", title="Rule-based baseline")],
+    )
+)
+
+baseline_text = (
+    alt.Chart(pd.DataFrame({"y": [baseline_f1], "label": [f"Baseline {baseline_f1:.3f}"]}))
+    .mark_text(align="right", dx=-4, dy=-8, color="red", fontSize=11)
+    .encode(
+        y=alt.Y("y:Q"),
+        x=alt.value(550),
+        text=alt.Text("label:N"),
+    )
+)
+
+chart = (
+    (bars + baseline_rule + baseline_text)
     .properties(width=550, height=350, title="Experiment 1: model x feature-config shootout")
 )
 display(chart)
+
 
 # %%
 # Pull out the single winner for experiment 2 (exclude the rule-based baseline row from model choice)
@@ -474,7 +538,9 @@ print("\nWinner test-split metrics (sanity check only, do not tune against test)
 for k, v in test_metrics.items():
     print(f"  {k:<25}  {v:.3f}")
 
+
 # %%
+# My model performance explanation is:
 model_performance_explanations = """
 Results (validation macro F1, best model per configuration):
   Baseline (rule-based, symptoms only) .. 0.446
@@ -501,6 +567,8 @@ pushed into Anemia. These are concentrated error patterns rather than uniform no
 targeted feature engineering in experiment 2 could lift the rare-class recall further.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='model_performance_explanations', value=model_performance_explanations)
@@ -509,6 +577,7 @@ print_tile(size="h3", key='model_performance_explanations', value=model_performa
 # ### G.5 Business Impact from Current Model Performance
 
 # %%
+# My business impact explanation is:
 business_impacts_explanations = """
 Business interpretation:
   delta_intake = val macro F1 (B) - val macro F1 (A) = 0.788 - 0.606 = +0.182
@@ -530,6 +599,8 @@ real-world finding. Any pilot of the dietician-FFQ recommendation must be valida
 clinical data before Australia-wide rollout. This should be the headline caveat in the final report.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='business_impacts_explanations', value=business_impacts_explanations)
@@ -538,6 +609,7 @@ print_tile(size="h3", key='business_impacts_explanations', value=business_impact
 # ## H. Experiment Outcomes
 
 # %%
+# My experiment outcome for Experiment 1 is:
 experiment_outcome = """Hypothesis Confirmed (with a twist): a data add-on DOES improve on the
 questionnaire baseline, but only intake (delta = +0.18 macro F1) - the serum pathway gave almost
 no uplift (delta = +0.015). Winning config: B (intake), with RandomForest and HistGB tied at
@@ -547,6 +619,7 @@ and faster fit time; HistGB is a second candidate for regularisation-based tunin
 Business recommendation: fund the dietician FFQ pathway, not the pathology panel - subject to
 validation on real (non-synthetic) data, because the EDA flagged anomalous serum distributions
 (hemoglobin, serum B12) that may be understating the real-world value of labs."""
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL

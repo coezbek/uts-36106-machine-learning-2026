@@ -106,6 +106,7 @@ import wikipedia
 #
 
 # %%
+# My business objective is:
 business_objective = """
 We are a national private health insurer in Australia. We provide participating GP clinics with a
 software tool that captures patient demographics, lifestyle factors (smoking, alcohol, exercise,
@@ -147,6 +148,7 @@ Decision to be informed by this project:
   The comparison quantifies the marginal value of each add-on and supports a concrete
   recommendation: which pathway the insurer should subsidise, and for which patient subgroups.
 """
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -285,6 +287,7 @@ else:
     print(f"  Numeric feature candidates: {len(numeric_feature_candidates)}")
     print(f"  Categorical feature candidates: {len(categorical_feature_candidates)}")
 
+
 # %% [markdown]
 # Let's group all features by their data types and purpose:
 
@@ -360,6 +363,7 @@ for disease in df[target_name].dropna().unique():
     except Exception as e:
         print(f"Error retrieving definition: {e}")
     print()
+
 
 # %% [markdown]
 # Ask various LLMs to give us insights about which feature are correlated most strongly with the target variable and why:
@@ -442,6 +446,7 @@ rows = [
      "Useful aggregate discriminator between Healthy and non-Healthy but non-specific to any single deficiency."),
 ]
 
+# Assemble a summary table for comparison.
 df_effect_size = pd.DataFrame(
     rows,
     columns=["feature", "claude_opus_4_7", "gpt_5_4_thinking",
@@ -465,7 +470,9 @@ df_effect_size = df_effect_size.sort_values(by="mean", ascending=False).reset_in
    .set_properties(subset=["primary_class"], **{"white-space": "normal"})
    .set_table_styles([{"selector": "th", "props": [("text-align", "center")]}]))
 
+
 # %%
+# My target insight is:
 target_insights = """
 - There are 5 classes in the target variable: Healthy and 4 disease classes (Anemia, Rickets Osteomalacia, Night Blindness and Scurvy).
 - The dataset is fully labeled, with no missing values in the target variable.
@@ -483,6 +490,8 @@ Looking up the definitions of the diseases on Wikipedia be find the following as
 - Scurvy is associated with Vitamin C deficiency.
 - Night Blindness is associated with Vitamin A deficiency.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -528,6 +537,7 @@ def display_missing_summary(columns):
             "unknown_share":  f"{unknown_count / n * 100:.2f}%",
             "combined_share": f"{(na_count + unknown_count) / n * 100:.2f}%",                                                                                                                                                              
         })      
+    # Assemble a summary table for comparison.
     display(pd.DataFrame(rows))
 
 
@@ -1035,6 +1045,7 @@ def plot_categorical_deviation_heatmap(feature_name, title, top_n=None):
     display(chart)
 
 
+
 # %% [markdown]
 # ### C.3 Explore Feature 1: Identifier Columns (`customer_id`, `patient_id`, `phone`)
 #
@@ -1078,6 +1089,7 @@ display(shared_phones_df[display_cols].sort_values('phone').head(6).T)
 df = df_clean
 
 # %%
+# My feature 1 insight is:
 feature_1_insights = """
 - The dataset contains 5,800 rows and 5,800 unique 'patient_id' values, which suggests that 'patient_id' is likely an artificial row identifier rather than a true person identifier.
 - Looking at 'customer_id' revealed that there are 800 duplicate patient IDs, and in those duplicates all other personal information and clinical values are the same, except for the patient_id.
@@ -1085,6 +1097,8 @@ feature_1_insights = """
 - We repeat the analysis with phone numbers, but here data is unique despite phone numbers being shared, which indicates that the PII is likely synthetic and carries no real information about the patients.
   During data preparation we will remove it.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1112,6 +1126,7 @@ for col, order in ordinal_mappings.items():
 # ### C.4 Explore Feature 2: Demographics (`age`, `gender`, `birth_country`)
 
 # %%
+# Build a compact summary table for comparing the current result.
 feature_2_name = "age, gender, birth_country"
 
 plot_data_quality(["age", "gender", "birth_country"], "Data quality: demographics")
@@ -1122,7 +1137,10 @@ plot_categorical_heatmap("gender", "Gender mix within each diagnosis")
 display_categorical_mix("birth_country", top_n=13)
 plot_categorical_deviation_heatmap("birth_country", "Birth-country deviation from average prevalence", top_n=10)
 
+
+
 # %%
+# My feature 2 insight is:
 feature_2_insights = """First I reviewed demographics features (age, gender, country of birth). I found no missing values in these features.
 
 Age: The age distribution is very similar between the 5 diagnoses and sufficiently balanced across ages from 18 to 85 years. There is no clear visual correlation between age
@@ -1146,6 +1164,8 @@ are systematically under-represented in health datasets. A model trained on this
     (b) flag that macro F1 on this dataset does not represent expected performance for Indigenous patients; (c) engage with Aboriginal Community Controlled Health Services
     (ACCHS) before deploying in any community with significant Indigenous patient load.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -1175,6 +1195,7 @@ state_lat = (
     .size()
     .reset_index(name="count")
 )                                                                                                                                                                                                                                       
+# Assemble a summary table for comparison.
 state_lat['state_total'] = state_lat.groupby('state')['count'].transform('sum')
 state_lat['share'] = state_lat['count'] / state_lat['state_total']                                                                                                                                                                         
   
@@ -1208,6 +1229,7 @@ display((rect + text).properties(
     width=320, height=300,                                                                                                                                                                                                                 
     title='Latitude-band mix within each state',
 ))
+
 
 # %%
 # my insights on state and postcode are as follows:
@@ -1256,6 +1278,7 @@ print_tile(size="h3", key='feature_4_insights', value=feature_4_insights)
 # ### C.7 Explore Feature 5: Lifestyle Factors (`smoking_status`, `alcohol_consumption`, `exercise_level`, `diet_type`)
 
 # %%
+# Group lifestyle features so their missingness and diagnosis mix can be inspected together.
 feature_5_name = "smoking_status, alcohol_consumption, exercise_level, diet_type"
 
 plot_data_quality(["smoking_status", "alcohol_consumption", "exercise_level", "diet_type"], "Data quality: lifestyle features")
@@ -1268,6 +1291,8 @@ plot_categorical_heatmap(
     sort_order=["Unknown", "Sedentary", "Light", "Moderate", "Active"],
 )
 plot_categorical_heatmap("diet_type", "Diet-type mix within each diagnosis")
+
+
 
 # %% [markdown]
 # We should look across rows: Do we have patients that are mostly broken and have NAs across the board?
@@ -1295,6 +1320,7 @@ print(f"\nIndependence check — expected variance if independent: "
 print(f"Observed variance: {na_count.var():.2f}")                                                                                                                                                                                          
 
 # %%
+# My feature 5 insight is:
 feature_5_insights = """The dietary lifestyle features (smoking_status, alcohol_consumption, exercise_level, diet_type)
 all have issues with missing values which are encoded as "Unknown" in the source dataset.
 
@@ -1315,6 +1341,8 @@ distributed across the rows. Quick analysis revealed that while 1634 rows have 1
 and only 129 three missing values. So missing values are mostly isolated and not clustered.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='feature_5_insights', value=feature_5_insights)
@@ -1323,6 +1351,7 @@ print_tile(size="h3", key='feature_5_insights', value=feature_5_insights)
 # ### C.8 Explore Feature 6: Exposure and Context (`sun_exposure_type`, `income_band`, `latitude_band`)
 
 # %%
+# Group exposure and socioeconomic features before comparing their diagnosis patterns.
 feature_6_name = "sun_exposure_type, income_band, latitude_band"
 
 plot_data_quality(["sun_exposure_type", "income_band", "latitude_band"], "Data quality: exposure features")
@@ -1342,6 +1371,8 @@ plot_categorical_heatmap(
     "Latitude-band mix within each diagnosis",
     sort_order=["Unknown", "Low", "Mid", "High"],
 )
+
+
 
 # %%
 # My analysis for features sun_exposure_type, income_band and latitude_band is as follows:
@@ -1364,6 +1395,7 @@ print_tile(size="h3", key='feature_6_insights', value=feature_6_insights)
 # ### C.9 Explore Feature 7: Vitamin Intake Measures (`vitamin_a_intake`, `vitamin_c_intake`, `vitamin_d_intake`, `vitamin_e_intake`)
 
 # %%
+# Build a compact summary table for comparing the current result.
 feature_7_name = "vitamin_a_intake, vitamin_c_intake, vitamin_d_intake, vitamin_e_intake"
 
 plot_data_quality(
@@ -1381,6 +1413,8 @@ plot_numeric_per_disease(
     ["vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake"],
     "Vitamin intake distributions within each diagnosis",
 )
+
+
 
 # %%
 # MY insights for the vitamin intake features are as follows:
@@ -1402,6 +1436,7 @@ Additionally, the following correlations could be found:
 Vitamin E-intake is lower across all disease classes, but has no significant deviations between the different disease classes.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='feature_7_insights', value=feature_7_insights)
@@ -1410,6 +1445,7 @@ print_tile(size="h3", key='feature_7_insights', value=feature_7_insights)
 # ### C.10 Explore Feature 8: Mineral and Related Intake Measures (`vitamin_b12_intake`, `folate_intake`, `calcium_intake`, `iron_intake`)
 
 # %%
+# Build a compact summary table for comparing the current result.
 feature_8_name = "vitamin_b12_intake, folate_intake, calcium_intake, iron_intake"
 
 plot_data_quality(
@@ -1427,6 +1463,8 @@ plot_numeric_per_disease(
     ["vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake"],
     "Mineral and B-vitamin intake distributions within each diagnosis",
 )
+
+
 
 # %%
 # My insights for the vitamin_b12_intake, folate_intake, calcium_intake and iron_intake features are as follows:
@@ -1450,6 +1488,7 @@ print_tile(size="h3", key='feature_8_insights', value=feature_8_insights)
 # ### C.11 Explore Feature 9: Blood and Serum Markers (`hemoglobin_levels`, `serum_vitamin_d`, `serum_vitamin_b12`, `serum_folate`)
 
 # %%
+# Build a compact summary table for comparing the current result.
 feature_9_name = "hemoglobin_levels, serum_vitamin_d, serum_vitamin_b12, serum_folate"
 
 plot_data_quality(
@@ -1467,6 +1506,8 @@ plot_numeric_per_disease(
     ["hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate"],
     "Blood and serum-marker distributions within each diagnosis",
 )
+
+
 
 # %%
 
@@ -1507,6 +1548,7 @@ negative_count_summary = (
 # Result: The negative rows are few and aren't concentrated.
 display(negative_count_summary)
 
+
 # %%
 # My insights for the hemoglobin_levels, serum_vitamin_d, serum_vitamin_b12 and serum_folate features are as follows:
 feature_9_insights = """
@@ -1543,6 +1585,7 @@ sc_summary = (
     .size()
     .reset_index(name="count")
 )
+# Assemble a summary table for comparison.
 sc_summary["diagnosis_total"] = sc_summary.groupby(target_name)["count"].transform("sum")
 sc_summary["share"] = sc_summary["count"] / sc_summary["diagnosis_total"]
 sc_summary["symptoms_count_total"] = sc_summary.groupby("symptoms_count")["count"].transform("sum")
@@ -1586,6 +1629,7 @@ symptoms_count_chart = (
 )
 display(symptoms_count_chart)
 plot_symptom_prevalence(binary_symptom_columns, "Symptom prevalence by diagnosis")
+
 
 # %%
 # My insights for the symptoms_count and binary symptom indicators are as follows:

@@ -50,8 +50,11 @@ else:
 # ## Student Information
 
 # %%
+# Identify this submission for marking.
 student_name = "Christopher Özbek"
 student_id = "26239780"
+
+
 
 # %%
 # Do not modify this code
@@ -77,6 +80,7 @@ print_tile(size="h1", key='student_id', value=student_id)
 # %%
 import pandas as pd
 import numpy as np
+# Altair is a charting library that works well with pandas dataframes.
 import altair as alt
 from IPython.display import display
 
@@ -97,6 +101,8 @@ from sklearn.metrics import (
 
 np.random.seed(42)
 
+
+
 # %% [markdown]
 # ---
 # ## A. Experiment Description
@@ -107,6 +113,7 @@ experiment_id = "4"
 print_tile(size="h1", key='experiment_id', value=experiment_id)
 
 # %%
+# My experiment hypothesis for Experiment 4 is:
 experiment_hypothesis = """
 Hypothesis: treating each class as a separate one-vs-rest binary screening task will give a
 clearer and more useful view of precision/recall trade-offs than a single multiclass macro F1.
@@ -120,11 +127,13 @@ The main question is not "which single class label wins?" but "for each conditio
 rank likely cases above non-cases well enough to support a useful screening threshold?"
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_hypothesis', value=experiment_hypothesis)
 
 # %%
+# My experiment expectations for Experiment 4 are:
 experiment_expectations = """
 Expected outcomes:
 
@@ -140,6 +149,7 @@ Expected outcomes:
    score that hides class-specific behaviour.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_expectations', value=experiment_expectations)
@@ -149,6 +159,7 @@ print_tile(size="h3", key='experiment_expectations', value=experiment_expectatio
 # ## C. Data Understanding
 
 # %%
+# Load the prepared train, validation, and test splits from the assignment folder.
 try:
   X_train = pd.read_csv(at.folder_path / 'X_train.csv')
   y_train = pd.read_csv(at.folder_path / 'y_train.csv')
@@ -161,7 +172,10 @@ try:
 except Exception as e:
   print(e)
 
+
+
 # %%
+# y values arrive as one-column dataframes; squeeze converts them to Series for sklearn.
 y_train = y_train.squeeze()
 y_val   = y_val.squeeze()
 y_test  = y_test.squeeze()
@@ -182,6 +196,8 @@ class_counts = pd.DataFrame({
 class_counts["train_positive_rate"] = (class_counts["train"] / len(y_train)).round(3)
 display(class_counts)
 
+
+
 # %% [markdown]
 # ---
 # ## D. Feature Selection
@@ -189,6 +205,7 @@ display(class_counts)
 # Use config B from experiment 2: questionnaire + intake, excluding serum biomarkers.
 
 # %%
+# Define which columns are blood values and which are dietary intake values from patient surveys.
 serum_cols = [
     "hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate",
 ]
@@ -206,7 +223,10 @@ X_test_B  = X_test[features_list]
 print(f"Selected feature count: {len(features_list)}")
 print(f"Serum columns removed: {serum_cols}")
 
+
+
 # %%
+# My feature selection explanation is:
 feature_selection_explanations = """
 Feature config B is carried forward from experiment 2 because it gave the best validation macro
 F1 and outperformed the serum-augmented config D. Keeping the feature set fixed isolates the
@@ -216,6 +236,8 @@ Serum biomarkers are excluded because experiments 1 and 2 found no measurable be
 questionnaire and intake variables were present. Intake variables are retained because they are
 business-relevant to the dietician pathway and materially supported the RandomForest winner.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -233,11 +255,14 @@ print_tile(size="h3", key='feature_selection_explanations', value=feature_select
 assert list(X_train_B.columns) == list(X_val_B.columns) == list(X_test_B.columns)
 
 # %%
+# My first data transformation explanation is:
 data_transformation_1_explanations = """
 No new scaling, encoding, or imputation is applied here. The preparation notebook already
 created model-ready train, validation, and test splits. This avoids data leakage and keeps the
 experiment comparable with experiments 2 and 3.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -248,6 +273,7 @@ print_tile(size="h3", key='data_transformation_1_explanations', value=data_trans
 # ### E.2 Create One-vs-Rest Binary Targets
 
 # %%
+# pd.Series normalises y to one vector before comparing each row with the target class id.
 def make_binary_target(y, class_id):
     """Convert a multiclass integer label array to a binary 0/1 array for one-vs-rest classification."""
     return (pd.Series(y).astype(int) == class_id).astype(int)
@@ -271,12 +297,17 @@ for class_id, class_name in enumerate(label_names):
     })
 display(pd.DataFrame(binary_target_summary))
 
+
+
 # %%
+# My second data transformation explanation is:
 data_transformation_2_explanations = """
 Each original multiclass target is converted into five separate binary targets. For example,
 the Scurvy model sees Scurvy as positive and all other classes as negative. This directly matches
 the screening question: should this patient be flagged yes/no for this condition?
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -286,6 +317,7 @@ print_tile(size="h3", key='data_transformation_2_explanations', value=data_trans
 # ### E.3 Validation Thresholds, Test Evaluation
 
 # %%
+# Set per-disease minimum recall targets before choosing probability thresholds.
 recall_floors = {
     "Anemia": 0.90,
     "Healthy": 0.90,
@@ -294,7 +326,10 @@ recall_floors = {
     "Scurvy": 0.85,
 }
 
+
+
 # %%
+# My third data transformation explanation is:
 data_transformation_3_explanations = """
 Thresholds are selected on the validation split only, then evaluated on the test split. Because
 this is a screening use case, the threshold rule is recall-oriented: among thresholds that meet
@@ -305,6 +340,8 @@ the highest validation F2.
 This creates a practical operating point per class while keeping test data untouched until the
 final evaluation.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -323,6 +360,7 @@ print_tile(size="h3", key='data_transformation_3_explanations', value=data_trans
 # etc.). This framing change is itself a form of feature / label engineering.
 
 # %%
+# My feature engineering explanation is:
 feature_engineering_1_explanations = """
 Feature engineering in experiment 4 focuses on the target representation rather than the input
 features. The five-class multiclass label is decomposed into five independent binary
@@ -334,6 +372,8 @@ one-vs-rest targets, one per disease class. This transformation:
       threshold for rare or high-consequence conditions).
 The input feature matrix (config B) is unchanged from experiments 2 and 3.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -360,7 +400,9 @@ rf_best_params = {
 }
 # model_specs is built below in G.2 after tuning HistGB
 
+
 # %%
+# My algorithm selection explanation is:
 algorithm_selection_explanations = """
 RandomForest is the primary model because experiment 2 found tuned RF-B was the best overall
 candidate. It supports predict_proba, so class-specific thresholds and precision-recall curves
@@ -370,6 +412,8 @@ HistGradientBoosting is included as the main sklearn challenger because it tied 
 experiment 1 and is usually competitive on tabular data. ExtraTrees is not repeated because it
 underperformed RF substantially in experiment 2.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -425,6 +469,7 @@ model_specs = {
 }
 
 # %%
+# My hyperparameter selection explanation is:
 hyperparameters_selection_explanations = """
 RandomForest uses the best hyperparameters from experiment 2 (no re-tuning needed - already
 optimised with RandomizedSearchCV over 40 iterations x 3 CV folds in experiment 2).
@@ -437,6 +482,8 @@ learning_rate and max_iter - the two most influential HistGB parameters (Friedma
 The experiment-specific decision parameters are the per-class probability thresholds, chosen from
 the validation precision-recall curve using class-specific recall floors (see E.3).
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -626,10 +673,12 @@ roc_curve_df["plot_step"] = roc_curve_df.groupby(["model", "class"]).cumcount()
 print("=== Per-class binary model results ===")
 display(results_df.round(3))
 
+
 # %% [markdown]
 # ### G.4 Model Technical Performance
 
 # %%
+# Build a compact summary table for comparing the current result.
 best_by_class = (
     results_df
     .sort_values(["class", "val_avg_precision", "val_f2"], ascending=[True, False, False])
@@ -651,7 +700,10 @@ display(rf_results[[
     "test_fp", "test_fn",
 ]].round(3))
 
+
+
 # %%
+# Visualise the result so the pattern is easier to inspect than raw table values.
 rf_curve_df = curve_df[curve_df["model"] == "RandomForest"].copy()
 rf_roc_curve_df = roc_curve_df[roc_curve_df["model"] == "RandomForest"].copy()
 rf_cutoff_df = rf_results[[
@@ -691,6 +743,7 @@ display(
 
 
 # %%
+# Visualise the result so the pattern is easier to inspect than raw table values.
 def roc_chart_for_class(class_name):
     curve_data = rf_roc_curve_df[rf_roc_curve_df["class"] == class_name]
     cutoff_data = rf_cutoff_df[rf_cutoff_df["class"] == class_name]
@@ -737,7 +790,10 @@ display(
     )
 )
 
+
+
 # %%
+# Visualise the result so the pattern is easier to inspect than raw table values.
 ap_chart = (
     alt.Chart(rf_results)
     .mark_bar(color="#d95f02")
@@ -758,7 +814,10 @@ ap_chart = (
 )
 display(ap_chart)
 
+
+
 # %%
+# Convert predictions into confusion-matrix counts for error analysis.
 binary_confusion_matrices = {}
 
 for class_name in label_names:
@@ -780,7 +839,10 @@ for class_name in label_names:
     print(f"=== Test confusion matrix: {class_name} ({model_name}, threshold={threshold:.3f}) ===")
     display(cm_df)
 
+
+
 # %%
+# My model performance explanation is:
 model_performance_explanations = """
 The technical result is intentionally per-class rather than averaged. For each class, the table
 reports validation and test average precision, ROC-AUC as a secondary ranking measure, the
@@ -799,6 +861,8 @@ matrices show the concrete true-positive, false-positive, true-negative, and fal
 counts for every one-vs-rest RandomForest decision model at the selected test thresholds.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='model_performance_explanations', value=model_performance_explanations)
@@ -807,6 +871,7 @@ print_tile(size="h3", key='model_performance_explanations', value=model_performa
 # ### G.5 Business Impact from Current Model Performance
 
 # %%
+# Show the selected screening threshold and test behaviour for each disease.
 operating_summary = best_by_class[[
     "class", "model", "chosen_threshold", "test_precision", "test_recall",
     "test_f1", "test_f2", "test_support", "test_positive_predictions",
@@ -815,7 +880,10 @@ operating_summary = best_by_class[[
 print("=== Suggested per-class screening operating points ===")
 display(operating_summary.round(3))
 
+
+
 # %%
+# My business impact explanation is:
 business_impacts_explanations = """
 This experiment produces an output that is easier to discuss with the insurer than a single
 multiclass score. Each condition gets its own screening threshold and its own precision/recall
@@ -851,6 +919,8 @@ Community Controlled Health Service (ACCHS) setting should require community-lev
 model validation at the population level.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='business_impacts_explanations', value=business_impacts_explanations)
@@ -859,6 +929,7 @@ print_tile(size="h3", key='business_impacts_explanations', value=business_impact
 # ## H. Experiment Outcomes
 
 # %%
+# My experiment outcome for Experiment 4 is:
 experiment_outcome = """
 Hypothesis Partially Confirmed.
 
@@ -875,11 +946,13 @@ The trade-off is precision. Night_Blindness precision fell to 0.242 and Scurvy p
 standalone final diagnosis for the rare disease classes.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h2", key='experiment_outcomes_explanations', value=experiment_outcome)
 
 # %%
+# My experiment results explanation for Experiment 4 is:
 experiment_results_explanations = """
 Key results after running the notebook:
 
@@ -912,6 +985,7 @@ Recommended next steps:
      diagnoses. If multiple classes are positive for the same patient, send the case to clinical
      review or add a tie-break rule.
 """
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL

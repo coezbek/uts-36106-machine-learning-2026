@@ -47,8 +47,11 @@ else:
 # ## Student Information
 
 # %%
+# Identify this submission for marking.
 student_name = "Christopher Özbek"
 student_id = "26239780"
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -74,6 +77,7 @@ print_tile(size="h1", key='student_id', value=student_id)
 # %%
 import pandas as pd
 import numpy as np
+# Altair is a charting library that works well with pandas dataframes.
 import altair as alt
 from IPython.display import display
 
@@ -85,6 +89,8 @@ from sklearn.metrics import (
     precision_score,
     confusion_matrix,
 )
+
+
 
 # %% [markdown]
 # ---
@@ -187,6 +193,7 @@ print("Baseline predictions generated on train / val / test.")
 # - **Confusion matrix** - shows *which* classes get confused with which.
 
 # %%
+# Convert predictions into confusion-matrix counts for error analysis.
 def evaluate(y_true, y_pred, split_name: str):
     acc  = accuracy_score(y_true, y_pred)
     bacc = balanced_accuracy_score(y_true, y_pred)
@@ -218,7 +225,9 @@ def evaluate(y_true, y_pred, split_name: str):
     return {"accuracy": acc, "balanced_accuracy": bacc, "macro_f1": f1m, "weighted_f1": f1w}
 
 
+
 # %%
+# My performance metrics explanation is:
 performance_metrics_explanations = """
 The target has 5 classes and is heavily imbalanced (Night_Blindness 4.6%, Scurvy 3.0%, others 25-36%).
 Plain accuracy is misleading here - a model predicting only the two majority classes would already score
@@ -237,6 +246,8 @@ The primary metric for model selection is **macro F1**, with per-class recall as
 the rare classes are actually being recognised.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='performance_metrics_explanations', value=performance_metrics_explanations)
@@ -245,6 +256,7 @@ print_tile(size="h3", key='performance_metrics_explanations', value=performance_
 # ### A.3 Baseline Model Performance
 
 # %%
+# Build a compact summary table for comparing the current result.
 results = {
     "train": evaluate(y_train, y_pred_train, "Train"),
     "val":   evaluate(y_val,   y_pred_val,   "Validation"),
@@ -255,7 +267,10 @@ summary = pd.DataFrame(results).T.round(3)
 print("\n=== Summary across splits ===")
 display(summary)
 
+
+
 # %%
+# My baseline performance explanation is:
 baseline_performance_explanations = """
 The rule-based baseline is built from EDA-derived clinical priors. It applies 5 rules in order
 (symptoms_count==0 -> Healthy; neuropathy -> Anemia; bone pain -> Rickets; night blindness -> Night_Blindness;
@@ -275,6 +290,8 @@ Interpretation of the metrics:
 Every ML model in the experiment notebooks must beat this baseline (especially on macro F1 and rare-class
 recall) to be considered useful.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL

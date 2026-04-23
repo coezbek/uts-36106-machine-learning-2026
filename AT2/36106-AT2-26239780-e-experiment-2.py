@@ -55,8 +55,11 @@ else:
 # ## Student Information
 
 # %%
+# Identify this submission for marking.
 student_name = "Christopher Özbek"
 student_id = "26239780"
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -82,6 +85,7 @@ print_tile(size="h1", key='student_id', value=student_id)
 # %%
 import pandas as pd
 import numpy as np
+# Altair is a charting library that works well with pandas dataframes.
 import altair as alt
 from IPython.display import display
 import time
@@ -95,6 +99,8 @@ from sklearn.metrics import (
 
 np.random.seed(42)
 
+
+
 # %% [markdown]
 # ---
 # ## A. Experiment Description
@@ -105,6 +111,7 @@ experiment_id = "2"
 print_tile(size="h1", key='experiment_id', value=experiment_id)
 
 # %%
+# My experiment hypothesis for Experiment 2 is:
 experiment_hypothesis = """
 Hypothesis: Hyperparameter tuning of RandomForest and ExtraTrees will materially improve validation
 macro F1 over the experiment-1 baseline of 0.788 (RF default config B). Specifically, reducing
@@ -119,11 +126,13 @@ insurer we must confirm the conclusion holds after a proper tuning sweep, otherw
 decision could be overturned by a better-tuned model that benefits from serum.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_hypothesis', value=experiment_hypothesis)
 
 # %%
+# My experiment expectations for Experiment 2 are:
 experiment_expectations = """
 Expected outcomes:
 
@@ -139,6 +148,7 @@ Expected outcomes:
 4. ExtraTrees may catch up or overtake RF after tuning because its additional randomness is
    easier to tune to the sweet spot.
 """
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -162,7 +172,9 @@ try:
 except Exception as e:
   print(e)
 
+
 # %%
+# y values arrive as one-column dataframes; squeeze converts them to Series for sklearn.
 y_train = y_train.squeeze()
 y_val   = y_val.squeeze()
 y_test  = y_test.squeeze()
@@ -172,6 +184,8 @@ label_names = ["Anemia", "Healthy", "Night_Blindness", "Rickets_Osteomalacia", "
 print(f"Train: {len(X_train):>5} x {X_train.shape[1]}")
 print(f"Val:   {len(X_val):>5}")
 print(f"Test:  {len(X_test):>5}")
+
+
 
 # %% [markdown]
 # ---
@@ -248,6 +262,7 @@ configs = {
 }
 
 # %%
+# My feature engineering explanation is:
 feature_engineering_1_explanations = """
 A single engineered feature is created: 'low_intake_count', the number of intake columns with a
 standardised z-score below -1.5 (i.e. very low dietary intake relative to the training population).
@@ -256,6 +271,8 @@ intakes is more likely to be in a disease state than one with a single low intak
 simple count that is invariant to which specific intakes are low, acting as a data-quality and
 severity indicator for the dietary assessment.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -277,6 +294,7 @@ models = {
 }
 
 # %%
+# My algorithm selection explanation is:
 algorithm_selection_explanations = """
 Two algorithms carried forward from experiment 1:
   - RandomForestClassifier - the experiment-1 winner (tied). Smaller overfit gap than HistGB.
@@ -284,6 +302,8 @@ Two algorithms carried forward from experiment 1:
 HistGB was dropped from tuning here because its hyperparameter surface is different (learning rate,
 max_iter, max_leaf_nodes) and deserves its own experiment if RF/ET saturate.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -297,6 +317,7 @@ print_tile(size="h3", key='algorithm_selection_explanations', value=algorithm_se
 # 4 cases = 480 fits total, typically ~10-15 minutes on 8 cores.
 
 # %%
+# Search broad model settings on validation-friendly cross-validation folds.
 param_distribution = {
     "n_estimators":      [200, 400, 600, 800, 1000],
     "max_depth":         [None, 8, 12, 16, 20, 30],
@@ -311,7 +332,10 @@ n_iter_search   = 40
 cv_splits       = 3
 cv              = StratifiedKFold(n_splits=cv_splits, shuffle=True, random_state=42)
 
+
+
 # %%
+# My hyperparameter selection explanation is:
 hyperparameters_selection_explanations = """
 Search space covers the main axes of RF / ExtraTrees regularisation and capacity:
   - n_estimators: 200-1000. More trees usually help until diminishing returns; tested at 200 intervals.
@@ -328,6 +352,8 @@ RandomizedSearchCV with 40 samples gives a decent coverage of the 8,640-point gr
 enumeration. Stratified 3-fold CV preserves the rare-class proportions in each fold.
 Scoring = f1_macro to match the primary metric from the EDA business objective.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -398,19 +424,26 @@ for mdl_name, base_mdl in models.items():
 
 tuned_df = pd.DataFrame(tuned_results)
 
+
 # %% [markdown]
 # ### G.4 Model Technical Performance
 
 # %%
+# Display this checkpoint so the notebook output records the intermediate result.
 print("=== Tuning results (4 cases) ===")
 display(tuned_df.sort_values("val_macro_f1", ascending=False).reset_index(drop=True))
 
+
+
 # %%
+# Display this checkpoint so the notebook output records the intermediate result.
 print("\n=== Best hyperparameters per (model, config) ===")
 hp_cols = [c for c in tuned_df.columns if c.startswith("bp_")]
 best_hp = tuned_df[["model", "config", "cv_macro_f1", "val_macro_f1"] + hp_cols].copy()
 best_hp.columns = [c.replace("bp_", "") for c in best_hp.columns]
 display(best_hp)
+
+
 
 # %%
 # Comparison vs experiment-1 defaults (hard-coded from experiment-1 results)
@@ -475,6 +508,7 @@ cm_df = pd.DataFrame(cm, index=[f"true_{n}" for n in label_names],
 print("\nWinner validation confusion matrix:")
 display(cm_df)
 
+
 # %%
 # Chart: val macro F1 per (model, config)
 chart = (
@@ -496,7 +530,9 @@ chart = (
 )
 display(chart)
 
+
 # %%
+# My model performance explanation is:
 model_performance_explanations = """
 Results (validation macro F1):
   - RandomForest  B (+intake)         0.809   (tuning delta vs exp1 default: +0.021)
@@ -528,6 +564,8 @@ classes are the natural lever for experiment 3 (resampling, threshold tuning, or
 CV-to-val gap is small (< 0.02) on the RF winners - no overfitting; tuning is trustworthy.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='model_performance_explanations', value=model_performance_explanations)
@@ -536,6 +574,7 @@ print_tile(size="h3", key='model_performance_explanations', value=model_performa
 # ### G.5 Business Impact from Current Model Performance
 
 # %%
+# My business impact explanation is:
 business_impacts_explanations = """
 The experiment-1 recommendation to the insurer is confirmed and strengthened: fund the dietician
 FFQ pathway (intake questionnaire + symptoms), do NOT fund the serum pathology panel. After a
@@ -554,6 +593,8 @@ which is comparatively cheap. Recall therefore remains the priority, and experim
 target the two rare-class recalls before the model is considered production-ready.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='business_impacts_explanations', value=business_impacts_explanations)
@@ -562,6 +603,7 @@ print_tile(size="h3", key='business_impacts_explanations', value=business_impact
 # ## H. Experiment Outcomes
 
 # %%
+# My experiment outcome for Experiment 2 is:
 experiment_outcome = """
 Partially Confirmed.
 
@@ -575,6 +617,7 @@ Partially Confirmed.
     validation (-0.021) after tuning. The experiment-1 finding stands. Confirmed.
   - ExtraTrees did NOT catch up to RF after tuning (0.711 vs 0.809, -0.098). Rejected.
 """
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL

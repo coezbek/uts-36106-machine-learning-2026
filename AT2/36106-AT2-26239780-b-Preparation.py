@@ -48,8 +48,11 @@ else:
 # ## Student Information
 
 # %%
+# Identify this submission for marking.
 student_name = "Christopher Özbek"
 student_id = "26239780"
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -78,12 +81,15 @@ import pandas as pd
 import altair as alt
 
 # %%
+# Seed random number generators so preparation splits are reproducible.
 import random
 import numpy as np
 from IPython.display import display
 
 random.seed(42)
 np.random.seed(42)
+
+
 
 # %% [markdown]
 # ---
@@ -101,7 +107,10 @@ except Exception as e:
   print(e)
 
 # %%
+# disease_diagnosis is the label column that later notebooks predict.
 target_name = "disease_diagnosis"
+
+
 
 # %% [markdown]
 # ### A.1 Approach 1 - Domain-based categorisation and PII exclusion
@@ -142,6 +151,7 @@ categorical_feature_candidates = [
 ]
 
 # %%
+# My first feature selection insight is:
 feature_selection_1_insights = """
 My first approach groups dataset columns by role:
   (1) Personal identifiers / PII - customer_id, patient_id, full_name, address, address_number, street_name,
@@ -154,6 +164,8 @@ My first approach groups dataset columns by role:
 
 The PII group is excluded entirely. The rest is taken forward into approach 2 for EDA-driven pruning.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -187,6 +199,7 @@ print_tile(size="h3", key='feature_selection_1_insights', value=feature_selectio
 categorical_drop_after_eda = ["state", "latitude_band"]
 
 # %%
+# My second feature selection insight is:
 feature_selection_2_insights = """
 During EDA several features showed no usable signal:
   - `state`: disease-class deviations are +/- 2% across all 8 states/territories - essentially uniform.
@@ -204,6 +217,8 @@ Features kept despite weak standalone signal (potential interaction value):
   - `vitamin_e_intake`: no corresponding deficiency class, but contributes to the aggregate total intake.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='feature_selection_2_insights', value=feature_selection_2_insights)
@@ -215,6 +230,7 @@ print_tile(size="h3", key='feature_selection_2_insights', value=feature_selectio
 # mechanism. All are kept.
 
 # %%
+# My feature selection insight is:
 feature_selection_n_insights = """
 The EDA identified the causal / biomedical drivers for each disease and these are the features I expect to
 carry the most predictive power:
@@ -234,6 +250,8 @@ Features I expect low/zero importance from but kept anyway for completeness:
   - `age`, `gender`, `bmi` - weak marginals, potential interaction value.
   - `vitamin_e_intake` - no associated disease, contributes to the aggregate.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -259,12 +277,15 @@ for i, f in enumerate(features_list):
     print(f" {i+1:>2}. {f:<25} ({kind})")
 
 # %%
+# My feature selection explanation is:
 feature_selection_explanations = """
 Final feature set: all biomarkers, intakes, symptom indicators, plus the lifestyle / exposure categoricals
 that showed signal (sun_exposure_type, income_band, diet_type, smoking_status, alcohol_consumption,
 exercise_level) and gender. All PII, state, latitude_band and postcode are excluded. birth_country is retained
 temporarily so the feature-engineering step can collapse it to is_australian.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -300,6 +321,7 @@ print(f"Removed {n_before - n_after} duplicate rows (patient_id ignored). Remain
 df_clean = df_clean[features_list + [target_name]].copy()
 
 # %%
+# My first data cleaning explanation is:
 data_cleaning_1_explanations = """
 Issue: patient_id is unique for every row, but ~800 rows are otherwise identical duplicates (same PII, same
 clinical values, different patient_id). Left in, these bias training toward the repeated profiles AND leak the
@@ -307,6 +329,7 @@ same patient between the train / validation / test splits, inflating validation 
 
 Fix: drop duplicates on all columns except patient_id BEFORE any split. 5,800 -> 5,000 rows.
 """
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -332,6 +355,7 @@ for col in features_list_categorical:
 assert df_clean[features_list_categorical].isna().sum().sum() == 0
 
 # %%
+# My second data cleaning explanation is:
 data_cleaning_2_explanations = """
 Issue: every categorical column has missingness encoded two ways in the raw data:
  (1) blank NaN cells and (2) a literal 'Unknown' string. They have different counts (e.g. alcohol_consumption
@@ -345,6 +369,7 @@ Row-level missingness check during EDA showed missing values are NOT clustered i
 patients (mean 0.53 NaN/row, max 5) - so no need to drop any rows for too-many-missing.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='data_cleaning_2_explanations', value=data_cleaning_2_explanations)
@@ -356,6 +381,7 @@ print_tile(size="h3", key='data_cleaning_2_explanations', value=data_cleaning_2_
 # noise around a low mean. Intakes and serum concentrations cannot physically be negative. I clip to 0.
 
 # %%
+# Clip impossible negative medical values before modelling.
 clip_to_nonneg_cols = [
     "vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake",
     "vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake",
@@ -367,7 +393,10 @@ for col in clip_to_nonneg_cols:
         print(f"  {col:<25} clipping {n_neg} negative values to 0")
         df_clean[col] = df_clean[col].clip(lower=0)
 
+
+
 # %%
+# My third data cleaning explanation is:
 data_cleaning_3_explanations = """
 Issue: intakes (vitamin A/C/D/E, B12, folate, calcium, iron) and serum markers (hemoglobin, vitamin D, B12,
 folate) have small numbers of negative values - a data-generation artefact (Gaussian noise around a low mean)
@@ -377,6 +406,7 @@ Fix: clip these columns to a minimum of 0. Affects only a handful of rows per co
 plausibility without losing data.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='data_cleaning_3_explanations', value=data_cleaning_3_explanations)
@@ -385,17 +415,22 @@ print_tile(size="h3", key='data_cleaning_3_explanations', value=data_cleaning_3_
 # ### B.4 Fixing "Target variable completeness"
 
 # %%
+# disease_diagnosis is the label column that later notebooks predict.
 n_missing_target = df_clean[target_name].isna().sum()
 print(f"Missing values in target '{target_name}': {n_missing_target}")
 if n_missing_target > 0:
     df_clean = df_clean.dropna(subset=[target_name]).reset_index(drop=True)
     print(f"After dropping, remaining rows: {len(df_clean)}")
 
+
+
 # %%
+# My final data cleaning explanation is:
 data_cleaning_n_explanations = """
 Without a target label a row is not usable for supervised learning. In this dataset the target is fully
 labelled, so this is preventive and a no-op; left in for robustness.
 """
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -432,6 +467,7 @@ features_list             = [c if c != "birth_country" else "is_australian" for 
 print(df_eng["is_australian"].value_counts())
 
 # %%
+# My feature engineering explanation is:
 feature_engineering_1_explanations = """
 is_australian replaces birth_country. The raw column has 13 levels dominated by AU (75%), with most non-AU
 countries at n<100 - too small to learn stable per-country effects. Important immigration countries are
@@ -439,6 +475,8 @@ missing entirely. The binary flag captures the coarse AU/non-AU signal visible i
 was noticeably under-represented in AU-born patients) while reducing cardinality, overfitting risk and
 fairness exposure.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -456,6 +494,7 @@ print_tile(size="h3", key='feature_engineering_1_explanations', value=feature_en
 # random_state=42. Deduplication happened in B.1 so no patient leaks between splits.
 
 # %%
+# Check class balance so rare-disease results are interpreted against support counts.
 from sklearn.model_selection import train_test_split
 
 X_all = df_eng.drop(columns=[target_name])
@@ -484,7 +523,10 @@ dist = pd.concat(
 ).round(3)
 display(dist)
 
+
+
 # %%
+# My data splitting explanation is:
 data_splitting_explanations = """
 Single-CSV dataset, so I split it myself. Because the target is imbalanced (Night_Blindness ~4.6%,
 Scurvy ~3.0%) a random split could produce validation/test sets that under-represent or miss the rare
@@ -492,6 +534,7 @@ classes entirely. Stratified split on the target preserves the class proportions
 Ratios: 70% train, 15% validation, 15% test, random_state=42 for reproducibility. Deduplication in B.1
 ensures no patient leaks across the splits.
 """
+
 
 # %%
 # Do not modify this code
@@ -512,12 +555,15 @@ X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 print(f"Feature matrix after one-hot encoding: {X_train.shape[1]} columns")
 
 # %%
+# My first data transformation explanation is:
 data_transformation_1_explanations = """
 Regression/classification models cannot accept categorical strings directly. One-hot encoding turns each level
 into its own 0/1 column without implying a spurious order between categories. I fit the set of columns on the
 training split and reindex validation/test against it (missing levels -> 0) so the three matrices have an
 identical column layout even if a rare level is absent from one of the splits.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -537,12 +583,15 @@ X_val[numeric_cols_to_scale]   = scaler.transform(X_val[numeric_cols_to_scale])
 X_test[numeric_cols_to_scale]  = scaler.transform(X_test[numeric_cols_to_scale])
 
 # %%
+# My second data transformation explanation is:
 data_transformation_2_explanations = """
 Numeric features span very different native scales (age 0-100, intakes in the hundreds, serum markers in the
 tens). Distance- and gradient-based models (logistic regression, SVM, KNN, neural networks) will otherwise be
 dominated by the largest-scale feature. StandardScaler centres each feature to mean 0 and unit variance. Fit
 on train only and apply to validation/test to avoid leaking their statistics into training.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -552,6 +601,7 @@ print_tile(size="h3", key='data_transformation_2_explanations', value=data_trans
 # ### D.4 Data Transformation Encoding of the target variable
 
 # %%
+# disease_diagnosis is the label column that later notebooks predict.
 from sklearn.preprocessing import LabelEncoder
 
 target_encoder = LabelEncoder()
@@ -563,13 +613,18 @@ print("Target class encoding:")
 for i, cls in enumerate(target_encoder.classes_):
     print(f"  {i} -> {cls}")
 
+
+
 # %%
+# My third data transformation explanation is:
 data_transformation_3_explanations = """
 The target disease_diagnosis is a string with five classes. Most scikit-learn and gradient-boosting
 classifiers work most cleanly with an integer-encoded target. LabelEncoder (fit on the training split only)
 gives a stable mapping I can invert for reporting. The class-name mapping is printed so results can be
 translated back to the original labels.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL

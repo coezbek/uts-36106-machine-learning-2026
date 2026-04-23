@@ -60,8 +60,11 @@ else:
 # ## Student Information
 
 # %%
+# Identify this submission for marking.
 student_name = "Christopher Özbek"
 student_id = "26239780"
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -79,7 +82,10 @@ print_tile(size="h1", key='student_id', value=student_id)
 # ### 0.a Install Additional Packages
 
 # %%
+# Keep this checkpoint because it feeds the next modelling or reporting step.
 # %pip install -q imbalanced-learn
+
+
 
 # %% [markdown]
 # ### 0.b Import Packages
@@ -87,6 +93,7 @@ print_tile(size="h1", key='student_id', value=student_id)
 # %%
 import pandas as pd
 import numpy as np
+# Altair is a charting library that works well with pandas dataframes.
 import altair as alt
 from IPython.display import display
 
@@ -101,6 +108,8 @@ from imblearn.over_sampling import SMOTENC
 
 np.random.seed(42)
 
+
+
 # %% [markdown]
 # ---
 # ## A. Experiment Description
@@ -111,6 +120,7 @@ experiment_id = "3"
 print_tile(size="h1", key='experiment_id', value=experiment_id)
 
 # %%
+# My experiment hypothesis for Experiment 3 is:
 experiment_hypothesis = """
 Working from the experiment-2 winner (RandomForest on config B, val macro F1 = 0.809,
 Night_Blindness recall 0.43, Scurvy recall 0.67), three hypotheses:
@@ -129,11 +139,13 @@ Night_Blindness recall 0.43, Scurvy recall 0.67), three hypotheses:
      will rank low.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_hypothesis', value=experiment_hypothesis)
 
 # %%
+# My experiment expectations for Experiment 3 are:
 experiment_expectations = """
 Expected outcomes:
 
@@ -153,6 +165,7 @@ to produce artefacts; the synthetic samples may not be clinically realistic, but
 here is only whether macro F1 / rare-class recall improve.
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_expectations', value=experiment_expectations)
@@ -162,6 +175,7 @@ print_tile(size="h3", key='experiment_expectations', value=experiment_expectatio
 # ## C. Data Understanding
 
 # %%
+# Load the prepared train, validation, and test splits from the assignment folder.
 try:
   X_train = pd.read_csv(at.folder_path / 'X_train.csv')
   y_train = pd.read_csv(at.folder_path / 'y_train.csv')
@@ -174,7 +188,10 @@ try:
 except Exception as e:
   print(e)
 
+
+
 # %%
+# y values arrive as one-column dataframes; squeeze converts them to Series for sklearn.
 y_train = y_train.squeeze()
 y_val   = y_val.squeeze()
 y_test  = y_test.squeeze()
@@ -187,6 +204,8 @@ print(f"Train: {len(X_train):>5} x {X_train.shape[1]}")
 print(f"Val:   {len(X_val):>5}")
 print(f"Test:  {len(X_test):>5}")
 
+
+
 # %% [markdown]
 # ---
 # ## D. Feature Selection
@@ -195,6 +214,7 @@ print(f"Test:  {len(X_test):>5}")
 # The intake-ablation step (G.5) explores shorter subsets of this config.
 
 # %%
+# Define which columns are blood values and which are dietary intake values from patient surveys.
 serum_cols = [
     "hemoglobin_levels", "serum_vitamin_d", "serum_vitamin_b12", "serum_folate",
 ]
@@ -210,12 +230,17 @@ X_test_B  = X_test[cfg_B_cols]
 
 print(f"cfg_B feature count: {len(cfg_B_cols)} (of which {len(intake_cols)} intake)")
 
+
+
 # %%
+# My feature selection explanation is:
 feature_selection_explanations = """
 Starting from config B (questionnaire + intake, no serum), which was the experiment-2 winner.
 Experiment 3 explores whether a strict subset of the 8 intake features preserves macro F1. The
 reference fit uses the full config B; the ablation in G.5 searches for droppable intake features.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -240,6 +265,7 @@ print_tile(size="h3", key='feature_selection_explanations', value=feature_select
 # Removing irrelevant features reduces noise, shortens the FFQ, and can improve model generalisation.
 
 # %%
+# My feature engineering explanation is:
 feature_engineering_1_explanations = """
 Feature engineering in experiment 3 is performed through ablation: systematically removing intake
 features that do not contribute to val macro F1 and retaining only the minimal viable set. This is a
@@ -248,6 +274,8 @@ features that add noise without adding signal, as identified by the leave-one-ou
 experiments in G.5. The result is a 'minimal FFQ' feature set that is a concrete engineering artefact
 the insurer can use to shorten the dietician questionnaire.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -264,6 +292,7 @@ print_tile(size="h3", key='feature_engineering_1_explanations', value=feature_en
 # experiment.
 
 # %%
+# Reuse the best RandomForest settings from the earlier multiclass experiment.
 rf_best_params = {
     "n_estimators":      1000,
     "max_depth":         None,
@@ -281,13 +310,17 @@ def make_rf():
     return RandomForestClassifier(**rf_best_params)
 
 
+
 # %%
+# My algorithm selection explanation is:
 algorithm_selection_explanations = """
 RandomForestClassifier with the hyperparameters fixed from experiment 2
 (n_estimators=1000, max_depth=None, min_samples_leaf=1, min_samples_split=2, max_features=0.7,
 criterion=entropy, class_weight=balanced_subsample). No further tuning is performed here -
 experiment 3 isolates three other levers: thresholds, feature ablation, and feature importance.
 """
+
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
@@ -309,6 +342,7 @@ threshold_grid_Scurvy = np.round(np.arange(0.05, 0.55, 0.02), 3)
 smote_k_neighbors = 5   # imblearn default; NB has ~150 train rows so k=5 is safe
 
 # %%
+# My hyperparameter selection explanation is:
 hyperparameters_selection_explanations = """
 This experiment tunes three classes of hyperparameters:
 
@@ -332,6 +366,8 @@ This experiment tunes three classes of hyperparameters:
      This 0.01 tolerance is the tunable 'budget' parameter for the ablation search.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperparameters_selection_explanations)
@@ -342,6 +378,7 @@ print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperp
 # One baseline fit on all of cfg_B. Every downstream analysis compares against this.
 
 # %%
+# Fit the candidate model before validation and test scoring.
 rf_ref = make_rf()
 rf_ref.fit(X_train_B, y_train)
 
@@ -366,6 +403,8 @@ print("=== Reference RF-B (exp2 winner HPs) ===")
 ref_val  = evaluate(rf_ref, X_val_B,  y_val,  "reference / val")
 ref_test = evaluate(rf_ref, X_test_B, y_test, "reference / test")
 
+
+
 # %% [markdown]
 # ### G.4 Feature Importance
 #
@@ -382,6 +421,7 @@ perm = permutation_importance(
     n_jobs=-1,
 )
 
+# Assemble a summary table for comparison.
 imp_df = pd.DataFrame({
     "feature":         X_val_B.columns,
     "perm_importance": perm.importances_mean.round(4),
@@ -408,6 +448,7 @@ chart_imp = (
 )
 display(chart_imp)
 
+
 # %% [markdown]
 # ### G.5 Intake Ablation
 #
@@ -416,6 +457,7 @@ display(chart_imp)
 # the intake whose removal preserves macro F1 best, stop when cumulative loss reaches 0.01.
 
 # %%
+# Build a compact summary table for comparing the current result.
 ablation_rows = []
 for drop_col in intake_cols:
     cols = [c for c in cfg_B_cols if c != drop_col]
@@ -434,6 +476,8 @@ ablation_df = pd.DataFrame(ablation_rows).sort_values("delta_vs_ref", ascending=
 print("\n=== Leave-one-out intake ablation ===")
 print(f"Reference (no drop) val macro F1 = {ref_val['macro_f1']:.4f}")
 display(ablation_df)
+
+
 
 # %%
 # Greedy multi-drop
@@ -470,6 +514,7 @@ if droppable:
           f"(dropped {len(droppable)} intake features of {len(intake_cols)})")
 else:
     print("No intake feature is droppable at the 0.010 macro F1 tolerance.")
+
 
 # %% [markdown]
 # ### G.6 Rare-class Recall Interventions
@@ -547,6 +592,7 @@ print(f"  thr_NB={chosen_thr_nb:.2f}, thr_Scurvy={chosen_thr_sc:.2f}  "
       f"val_macro_f1={op_row['val_macro_f1']:.3f}  "
       f"NB={op_row['val_recall_NB']:.3f}  Scurvy={op_row['val_recall_Scurvy']:.3f}")
 
+
 # %% [markdown]
 # #### G.6.b SMOTE comparison
 #
@@ -559,7 +605,7 @@ print("\n=== SMOTENC oversampling comparison ===")
 # in synthetic samples. Standard SMOTE would interpolate between 0 and 1, producing fractional
 # values (e.g. gender_Male = 0.63) that are physically impossible for OHE / symptom columns.
 cat_mask    = X_train_B.isin([0, 1]).all()
-cat_indices = np.where(cat_mask.values)[0]
+cat_indices = np.where(cat_mask.values)[0].tolist()
 print(f"Categorical column indices passed to SMOTENC: {len(cat_indices)} of {X_train_B.shape[1]} features")
 
 smote_configs = {
@@ -604,6 +650,7 @@ display(smote_df)
 # precision / recall / F1 and the confusion matrix.
 
 # %%
+# Convert predictions into confusion-matrix counts for error analysis.
 def per_class_table(y_true, y_pred, note):
     prec = precision_score(y_true, y_pred, labels=range(len(label_names)),
                            average=None, zero_division=0)
@@ -663,10 +710,13 @@ cm_df = pd.DataFrame(cm, index=[f"true_{n}" for n in label_names],
 print("\nThresholded model validation confusion matrix:")
 display(cm_df)
 
+
+
 # %% [markdown]
 # ### G.4' Model Technical Performance Commentary
 
 # %%
+# My model performance explanation is:
 model_performance_explanations = """
 Three interventions tested on top of the experiment-2 winner (RandomForest, config B):
 
@@ -693,6 +743,8 @@ validation and test. If test-split lift tracks validation, the thresholding is n
 to val noise.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='model_performance_explanations', value=model_performance_explanations)
@@ -701,6 +753,7 @@ print_tile(size="h3", key='model_performance_explanations', value=model_performa
 # ### G.5' Business Impact from Current Model Performance
 
 # %%
+# My business impact explanation is:
 business_impacts_explanations = """
 Two concrete deliverables for the insurer:
 
@@ -729,6 +782,8 @@ Risks and caveats:
     because it does not alter the training distribution.
 """
 
+
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='business_impacts_explanations', value=business_impacts_explanations)
@@ -737,6 +792,7 @@ print_tile(size="h3", key='business_impacts_explanations', value=business_impact
 # ## H. Experiment Outcomes
 
 # %%
+# My experiment outcome for Experiment 3 is:
 experiment_outcome = """
 Partially Confirmed.
 
@@ -758,11 +814,13 @@ Partially Confirmed.
      macro F1 when shuffled (permutation).
 """
 
+
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h2", key='experiment_outcomes_explanations', value=experiment_outcome)
 
 # %%
+# My experiment results explanation for Experiment 3 is:
 experiment_results_explanations = """
 Key insights from this experiment:
 
@@ -791,6 +849,7 @@ Next steps (experiment 4):
   3. If the short FFQ (ablated intake set) is confirmed, run experiment 4 on the reduced feature
      set as well to confirm the ablation does not interact badly with the OVR framing.
 """
+
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
