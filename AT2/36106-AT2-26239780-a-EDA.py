@@ -72,8 +72,6 @@ print_tile(size="h1", key='student_id', value=student_id)
 # > If you are using additional packages, you need to install them here using the command: `! pip install <package_name>`
 
 # %%
-# <Student to fill this section and then remove this comment>
-
 # Used for disease summaries:
 # !python -m pip -q install wikipedia 
 
@@ -1125,18 +1123,28 @@ display_categorical_mix("birth_country", top_n=13)
 plot_categorical_deviation_heatmap("birth_country", "Birth-country deviation from average prevalence", top_n=10)
 
 # %%
-feature_2_insights = """First I reviewed demographics features (age, gender, country of birth). I found no missing values in these features. 
+feature_2_insights = """First I reviewed demographics features (age, gender, country of birth). I found no missing values in these features.
 
-Age: The age distribution is very similar between the 5 diagnosis and sufficiently balanced across ages from 18 years to 85 years of age. There is visual correlation between 
-age and disease classes, so age doesn't seem to hold predictive power for the target variable.
-There is a noteable age cut-off for healthy patients at 16 years and 18 years for scurvy diagnosis and very few children are included in the other diagnostic classes as well.
-This indicates that the dataset is not representative of pediatric cases and the resulting model should not be used for making predictions for children.
+Age: The age distribution is very similar between the 5 diagnoses and sufficiently balanced across ages from 18 to 85 years. There is no clear visual correlation between age
+and disease classes, so age doesn't seem to hold strong predictive power for the target variable on its own.
+There is a notable age cut-off: healthy patients rarely appear below 16 years, and scurvy below 18 years. Very few children are included in any disease class.
+This indicates the dataset is not representative of pediatric cases; the resulting model should not be used to make predictions for children.
 
-Gender: The dataset is balanced between male and female participants and there no significant inbalance between disease classes regarding gender.
+Gender: The dataset is balanced between male and female participants and there is no significant imbalance between disease classes regarding gender.
 
-Birth country: The dataset includes patients from 13 birth countries with the majority being born in Australia (75% = 3,746 of 5,000). While there are some smaller differences in 
-the disease classification per birth country, the overall correlation seems to be small. Since the dataset excludes many important immigration countries (e.g. China), we will
-use feature engineering to distinguish only between Australian-born and non-Australian born patients.
+Birth country: The dataset includes patients from 13 birth countries with the majority born in Australia (75% = 3,746 of 5,000). While there are some smaller differences in the
+disease classification per birth country, the overall correlation is small. Since the dataset excludes many important immigration countries (e.g. China, India), we will use
+feature engineering to distinguish only between Australian-born and non-Australian-born patients.
+
+Ethics and equity note - Indigenous Australians: The dataset does not include any field for Aboriginal or Torres Strait Islander status. This is a significant gap for a model
+intended to be deployed in Australian primary care. Indigenous Australians experience higher rates of nutritional deficiency, face greater barriers to primary care access, and
+are systematically under-represented in health datasets. A model trained on this data cannot be assumed to perform equitably for Indigenous patients:
+  - Feature distributions (income band, sun exposure, diet type, birth country) may differ substantially from Australian-born non-Indigenous patients.
+  - The absence of Indigenous status as a signal means the model cannot learn any Indigenous-specific patterns, but may still be applied in GP settings that serve
+    predominantly Indigenous communities.
+  - The insurer deploying this model should: (a) explicitly exclude it from use in Indigenous-specific health programs until validated on a representative cohort;
+    (b) flag that macro F1 on this dataset does not represent expected performance for Indigenous patients; (c) engage with Aboriginal Community Controlled Health Services
+    (ACCHS) before deploying in any community with significant Indigenous patient load.
 """
 
 # %%

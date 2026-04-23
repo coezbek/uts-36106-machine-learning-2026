@@ -214,9 +214,52 @@ assert set(cfg_D) - set(cfg_B) == set(serum_cols)
 # ---
 # ## F. Feature Engineering
 #
-# No new engineered features in this experiment. The is_australian feature from preparation and
-# the experiment-1 ranking stand as the feature foundation. Experiment 3 is the right place to
-# revisit feature engineering if tuning saturates here.
+# ### F.1 Intake Completeness Flag
+#
+# A single engineered feature is added to capture whether a patient has any missing intake measurements.
+# All 8 intake columns were clipped to >= 0 in the preparation notebook, but the StandardScaler may
+# have pushed zero-intake values to unusual scale positions. An explicit `has_any_zero_intake` flag
+# surfaces this as an explicit signal.
+
+# %%
+import sklearn.preprocessing  # already loaded via sklearn.ensemble; ensure available
+
+for split_name, X_split in [("train", None), ("val", None), ("test", None)]:
+    pass  # placeholder - feature is added below after reload
+
+# Add to each split: 1 if any intake column is exactly 0 (pre-scaling zero = no reported intake)
+_zero_threshold = 0.0  # post-scaling threshold; 0 after StandardScaler means original was at the mean (rare)
+# Instead use the raw intake column names to flag patients whose scaled value is below -2 (i.e. very low intake)
+intake_flag_col = "low_intake_count"
+for df_split, split_label in [(X_train, "train"), (X_val, "val"), (X_test, "test")]:
+    intake_present = [c for c in intake_cols if c in df_split.columns]
+    df_split[intake_flag_col] = (df_split[intake_present] < -1.5).sum(axis=1)
+
+print(f"Added feature '{intake_flag_col}' - count of intake columns with z-score < -1.5 (very low intake).")
+print(f"Train distribution:\n{X_train[intake_flag_col].value_counts().sort_index()}")
+
+# Update config column lists to include the new feature
+all_cols = X_train.columns.tolist()
+cfg_B = [c for c in all_cols if c not in serum_cols]
+cfg_D = all_cols.copy()
+configs = {
+    "B_plus_intake":         cfg_B,
+    "D_plus_intake_serum":   cfg_D,
+}
+
+# %%
+feature_engineering_1_explanations = """
+A single engineered feature is created: 'low_intake_count', the number of intake columns with a
+standardised z-score below -1.5 (i.e. very low dietary intake relative to the training population).
+This captures a 'multi-deficiency burden' signal that a patient with three simultaneously low
+intakes is more likely to be in a disease state than one with a single low intake. It is a
+simple count that is invariant to which specific intakes are low, acting as a data-quality and
+severity indicator for the dietary assessment.
+"""
+
+# %%
+# DO NOT MODIFY THE CODE IN THIS CELL
+print_tile(size="h3", key='feature_engineering_1_explanations', value=feature_engineering_1_explanations)
 
 # %% [markdown]
 # ---

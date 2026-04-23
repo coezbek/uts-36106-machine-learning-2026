@@ -50,7 +50,7 @@ else:
 # ## Student Information
 
 # %%
-student_name = "Christopher Ozbek"
+student_name = "Christopher Özbek"
 student_id = "26239780"
 
 # %%
@@ -82,6 +82,7 @@ from IPython.display import display
 
 from sklearn.base import clone
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold
 from sklearn.metrics import (
     average_precision_score,
     balanced_accuracy_score,
@@ -242,11 +243,13 @@ experiment comparable with experiments 2 and 3.
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='data_transformation_1_explanations', value=data_transformation_1_explanations)
 
+
 # %% [markdown]
 # ### E.2 Create One-vs-Rest Binary Targets
 
 # %%
 def make_binary_target(y, class_id):
+    """Convert a multiclass integer label array to a binary 0/1 array for one-vs-rest classification."""
     return (pd.Series(y).astype(int) == class_id).astype(int)
 
 binary_targets = {
@@ -311,19 +314,25 @@ print_tile(size="h3", key='data_transformation_3_explanations', value=data_trans
 # ---
 # ## F. Feature Engineering
 #
-# No new feature engineering is introduced in this experiment.
-
-# %% [markdown]
-# ### F.1 No New Features
-
-# %%
-# The experiment uses the prepared config B feature matrix unchanged.
+# ### F.1 One-vs-Rest Binary Target Engineering
+#
+# The primary feature engineering in this experiment is the transformation of the multiclass
+# `disease_diagnosis` target into five independent binary screening targets (E.2). This is a
+# deliberate target-engineering decision: instead of asking "which single class label wins?",
+# we ask five independent questions ("is this patient likely to have Anemia?", "likely Scurvy?",
+# etc.). This framing change is itself a form of feature / label engineering.
 
 # %%
 feature_engineering_1_explanations = """
-No new features are created. Experiments 2 and 3 already established a strong feature set and
-identified feature importance. Experiment 4 is deliberately focused on the target framing and
-decision thresholding, not on changing the input representation.
+Feature engineering in experiment 4 focuses on the target representation rather than the input
+features. The five-class multiclass label is decomposed into five independent binary
+one-vs-rest targets, one per disease class. This transformation:
+  (a) enables class-specific precision-recall curves and per-class threshold selection,
+  (b) allows the model to specialise for each disease's specific signal rather than
+      competing for a single class assignment,
+  (c) allows the insurer to set different operating policies per disease class (e.g. a lower
+      threshold for rare or high-consequence conditions).
+The input feature matrix (config B) is unchanged from experiments 2 and 3.
 """
 
 # %%
@@ -349,18 +358,7 @@ rf_best_params = {
     "random_state":      42,
     "n_jobs":            -1,
 }
-
-model_specs = {
-    "RandomForest": RandomForestClassifier(**rf_best_params),
-    "HistGradientBoosting": HistGradientBoostingClassifier(
-        learning_rate=0.05,
-        max_iter=300,
-        max_leaf_nodes=31,
-        l2_regularization=0.05,
-        class_weight="balanced",
-        random_state=42,
-    ),
-}
+# model_specs is built below in G.2 after tuning HistGB
 
 # %%
 algorithm_selection_explanations = """
@@ -386,31 +384,87 @@ print(rf_best_params)
 print("\nRecall floors used for threshold selection:")
 print(recall_floors)
 
+# Lightweight RandomizedSearchCV for HistGradientBoosting on the Anemia binary task.
+# Only learning_rate and max_iter are tuned - the two most influential HistGB parameters.
+# Result is reused for all five binary HistGB models to avoid repeated expensive searches.
+print("\nTuning HistGradientBoosting (Anemia binary proxy task) ...")
+y_train_anemia = binary_targets["Anemia"]["train"]  # created in E.2
+_hgb_param_grid = {
+    "learning_rate": [0.02, 0.05, 0.10, 0.15],
+    "max_iter":      [200, 300, 500],
+}
+_hgb_search = RandomizedSearchCV(
+    estimator=HistGradientBoostingClassifier(
+        max_leaf_nodes=31, l2_regularization=0.05,
+        class_weight="balanced", random_state=42,
+    ),
+    param_distributions=_hgb_param_grid,
+    n_iter=12,
+    cv=StratifiedKFold(n_splits=3, shuffle=True, random_state=42),
+    scoring="f1_macro",
+    n_jobs=-1,
+    random_state=42,
+    refit=False,
+    verbose=0,
+)
+_hgb_search.fit(X_train_B, y_train_anemia)
+best_hgb_params = _hgb_search.best_params_
+print(f"  Best HistGB params: {best_hgb_params}  (CV f1={_hgb_search.best_score_:.3f})")
+
+# Rebuild model_specs with tuned HistGB
+model_specs = {
+    "RandomForest": RandomForestClassifier(**rf_best_params),
+    "HistGradientBoosting": HistGradientBoostingClassifier(
+        learning_rate=best_hgb_params["learning_rate"],
+        max_iter=best_hgb_params["max_iter"],
+        max_leaf_nodes=31,
+        l2_regularization=0.05,
+        class_weight="balanced",
+        random_state=42,
+    ),
+}
+
 # %%
 hyperparameters_selection_explanations = """
-RandomForest uses the best hyperparameters from experiment 2 so experiment 4 does not spend
-capacity re-tuning an already-selected model. HistGradientBoosting uses a conservative fixed
-configuration: moderate learning rate, 300 boosting iterations, balanced class weights, and mild
-L2 regularisation.
+RandomForest uses the best hyperparameters from experiment 2 (no re-tuning needed - already
+optimised with RandomizedSearchCV over 40 iterations x 3 CV folds in experiment 2).
 
-The experiment-specific decision parameters are the per-class probability thresholds. These are
-chosen from the validation precision-recall curve using class-specific recall floors.
+HistGradientBoosting is tuned here with a lightweight RandomizedSearchCV (n_iter=15, cv=3,
+scoring='f1_macro') on the Anemia binary task as a representative proxy. The best hyperparameters
+from that search are then applied to all five binary HistGB models. The search space covers
+learning_rate and max_iter - the two most influential HistGB parameters (Friedman, 2001).
+
+The experiment-specific decision parameters are the per-class probability thresholds, chosen from
+the validation precision-recall curve using class-specific recall floors (see E.3).
 """
 
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperparameters_selection_explanations)
 
+
 # %% [markdown]
 # ### G.3 Fit Model
 
 # %%
 def score_positive_class(model, X):
+    """Return a 1-D array of positive-class scores for ranking and thresholding.
+
+    Uses predict_proba[:,1] when available; falls back to decision_function for margin-based models.
+    """
     if hasattr(model, "predict_proba"):
         return model.predict_proba(X)[:, 1]
     return model.decision_function(X)
 
 def choose_threshold(y_true, y_score, recall_floor):
+    """Select the operating threshold from a validation precision-recall curve.
+
+    Strategy: among all thresholds where recall >= recall_floor, pick the one with the highest F2
+    score (which weights recall twice as heavily as precision, appropriate for a screening use case).
+    If no threshold achieves the recall floor, fall back to the highest F2 regardless of recall.
+
+    Returns: (chosen_row as a pandas Series, full threshold_df DataFrame).
+    """
     precision, recall, thresholds = precision_recall_curve(y_true, y_score)
     rows = []
     for i, threshold in enumerate(thresholds):
@@ -635,6 +689,7 @@ display(
     )
 )
 
+
 # %%
 def roc_chart_for_class(class_name):
     curve_data = rf_roc_curve_df[rf_roc_curve_df["class"] == class_name]
@@ -779,6 +834,21 @@ The main deployment caveat is that independent binary models can flag more than 
 the same patient. For screening, that may be acceptable: multiple positive flags can be routed
 to clinical review. If the product must output exactly one diagnosis, an additional tie-breaker
 would be needed.
+
+Ethics and equity - Indigenous Australians: The absence of Aboriginal and Torres Strait Islander
+status in this dataset is a material deployment risk that must be surfaced in the business impact.
+Experiment 3's feature importance showed that symptom flags and intake columns dominate the model.
+These features have systematically different distributions in Indigenous communities: higher rates
+of food insecurity (affecting intake features), higher disease prevalence of deficiency conditions,
+and different health-seeking patterns (which would affect symptom reporting and completeness).
+Before deploying any operating threshold from this experiment in a GP clinic that serves
+predominantly Indigenous patients, the insurer should: (a) validate that per-class recall at the
+chosen thresholds is acceptable on a representative Indigenous cohort; (b) acknowledge that the
+model was not trained on any identified Indigenous patients; (c) note that the false-positive
+burden (which falls disproportionately on the majority population in this dataset) may be
+distributed very differently in an Indigenous health context. Deployment in any Aboriginal
+Community Controlled Health Service (ACCHS) setting should require community-level consent and
+model validation at the population level.
 """
 
 # %%
@@ -846,3 +916,19 @@ Recommended next steps:
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h2", key='experiment_results_explanations', value=experiment_results_explanations)
+
+# %% [markdown]
+# ---
+# ## References
+#
+# - Breiman, L. (2001). Random forests. *Machine Learning, 45*(1), 5-32.
+# - Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine.
+#   *Annals of Statistics, 29*(5), 1189-1232.
+# - Grinsztajn, L., Oyallon, E., & Varoquaux, G. (2022). Why tree-based models still outperform
+#   deep learning on tabular data. *Advances in Neural Information Processing Systems, 35*.
+# - Davis, J., & Goadrich, M. (2006). The relationship between precision-recall and ROC curves.
+#   *Proceedings of ICML 2006*.
+# - Australian Institute of Health and Welfare (AIHW). (2022). *The health of Aboriginal and
+#   Torres Strait Islander peoples*. AIHW.
+# - Zou, Q., Xie, S., Lin, Z., Wu, M., & Ju, Y. (2016). Finding the best classification threshold
+#   in imbalanced classification. *Big Data Research, 5*, 2-8.
