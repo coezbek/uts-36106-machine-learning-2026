@@ -871,7 +871,22 @@ display(ap_chart)
 
 
 # %%
-# Convert predictions into confusion-matrix counts for error analysis.
+# Winner — Validation binary confusion matrices
+for class_name in label_names:
+    row = rf_results[rf_results["class"] == class_name].iloc[0]
+    model_name = "RandomForest"
+    threshold = float(row["chosen_threshold"])
+    model = fitted_models[model_name][class_name]
+    y_val_bin = binary_targets[class_name]["val"]
+    y_val_score = score_positive_class(model, X_val_B)
+    y_val_pred = (y_val_score >= threshold).astype(int)
+    cm_val = confusion_matrix(y_val_bin, y_val_pred, labels=[0, 1])
+    bin_labels = [f"not_{class_name}", class_name]
+    print(f"=== Validation confusion matrix: {class_name} ({model_name}, threshold={threshold:.3f}) ===")
+    display(plot_confusion_matrix(cm_val, bin_labels, title=f"Validation — {class_name} (thr={threshold:.3f})"))
+
+# %%
+# Winner — Test binary confusion matrices (sanity check only, do not tune against test)
 binary_confusion_matrices = {}
 
 for class_name in label_names:

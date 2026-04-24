@@ -570,21 +570,47 @@ winner = model_results_sorted.iloc[0]
 print(f"Winner: model={winner['model']} config={winner['config']}  val_macro_f1={winner['val_macro_f1']}")
 
 # %%
-# Optional: detailed confusion matrix of the winning configuration (re-fit, predict, show)
+# Fit winner on full train; compute validation and test predictions.
 winner_model  = models[winner["model"]]
 winner_cols   = configs[winner["config"]]
 winner_model.fit(X_train[winner_cols], y_train)
 y_pred_val_w  = winner_model.predict(X_val[winner_cols])
 y_pred_test_w = winner_model.predict(X_test[winner_cols])
 
+# %%
+# Winner — Validation
+val_metrics = evaluate_preds(y_val, y_pred_val_w)
+print(f"Winner: {winner['model']} / {winner['config']}")
+print("\nValidation metrics:")
+for k, v in val_metrics.items():
+    print(f"  {k:<30}  {v:.3f}")
+per_class_val = pd.DataFrame({
+    "precision": precision_score(y_val, y_pred_val_w, average=None, labels=range(len(label_names)), zero_division=0),
+    "recall":    recall_score(y_val, y_pred_val_w, average=None, labels=range(len(label_names)), zero_division=0),
+    "f1":        f1_score(y_val, y_pred_val_w, average=None, labels=range(len(label_names)), zero_division=0),
+    "support":   pd.Series(y_val).value_counts().reindex(range(len(label_names))).fillna(0).astype(int).values,
+}, index=label_names).round(3)
+print("\nPer-class precision / recall / F1 (validation):")
+display(per_class_val)
 cm_val = confusion_matrix(y_val, y_pred_val_w, labels=range(len(label_names)))
-print(f"\nConfusion matrix on validation (winner = {winner['model']} / {winner['config']}):")
 display(plot_confusion_matrix(cm_val, label_names, title=f"Validation — {winner['model']} / {winner['config']}"))
 
+# %%
+# Winner — Test (sanity check only, do not tune against test)
 test_metrics = evaluate_preds(y_test, y_pred_test_w)
 print("\nWinner test-split metrics (sanity check only, do not tune against test):")
 for k, v in test_metrics.items():
-    print(f"  {k:<25}  {v:.3f}")
+    print(f"  {k:<30}  {v:.3f}")
+per_class_test = pd.DataFrame({
+    "precision": precision_score(y_test, y_pred_test_w, average=None, labels=range(len(label_names)), zero_division=0),
+    "recall":    recall_score(y_test, y_pred_test_w, average=None, labels=range(len(label_names)), zero_division=0),
+    "f1":        f1_score(y_test, y_pred_test_w, average=None, labels=range(len(label_names)), zero_division=0),
+    "support":   pd.Series(y_test).value_counts().reindex(range(len(label_names))).fillna(0).astype(int).values,
+}, index=label_names).round(3)
+print("\nPer-class precision / recall / F1 (test):")
+display(per_class_test)
+cm_test = confusion_matrix(y_test, y_pred_test_w, labels=range(len(label_names)))
+display(plot_confusion_matrix(cm_test, label_names, title=f"Test — {winner['model']} / {winner['config']}"))
 
 
 # %%

@@ -16,18 +16,20 @@
 # %% [markdown]
 # # **Experiment 3 - Rare-class Recall, Intake Ablation, Feature Importance**
 #
-# Experiment 2 fixed the model class (RandomForest) and feature config (B = questionnaire + intake,
-# no serum) at val macro F1 = 0.809, but left two rare-class weaknesses:
+# Experiment 2 found that RandomForest performed best among all models tested and that feature config B (questionnaire + vitamin intake variables, but without serum) performed best at
+# F1 = 80.9%. However, that model had two rare-class weaknesses:
 #
 #   - Night_Blindness recall = 0.432
 #   - Scurvy recall          = 0.667
 #
-# Experiment 3 asks three questions on top of that winner:
+# Experiment 3 asks three questions to improve on that:
 #
 #   1. **Rare-class recall** - can threshold tuning on predict_proba and/or SMOTE lift NB / Scurvy
-#      recall without collapsing macro F1?
-#   2. **Intake ablation** - which of the 8 intake features could the dietician skip without
-#      measurable accuracy loss? (Directly business-relevant: FFQ length = cost & compliance.)
+#      recall without substanially reducing macro F1?
+#
+#   2. **Intake ablation** - are all of the 8 vitamin intake features useful or could the dietician focus on some without
+#      measurable accuracy loss?
+#   
 #   3. **Feature importance** - permutation importance + impurity importance, so the final report
 #      can name the predictors that actually drive the model.
 
@@ -64,8 +66,6 @@ else:
 student_name = "Christopher Özbek"
 student_id = "26239780"
 
-
-
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h1", key='student_name', value=student_name)
@@ -82,10 +82,7 @@ print_tile(size="h1", key='student_id', value=student_id)
 # ### 0.a Install Additional Packages
 
 # %%
-# Keep this checkpoint because it feeds the next modelling or reporting step.
-# %pip install -q imbalanced-learn
-
-
+# No additional packages required — all algorithms and utilities are from sklearn.
 
 # %% [markdown]
 # ### 0.b Import Packages
@@ -103,8 +100,6 @@ from sklearn.metrics import (
     accuracy_score, balanced_accuracy_score, f1_score,
     recall_score, precision_score, confusion_matrix,
 )
-
-from imblearn.over_sampling import SMOTENC
 
 np.random.seed(42)
 
@@ -178,8 +173,8 @@ Night_Blindness recall 0.43, Scurvy recall 0.67), three hypotheses:
 
   H1 (rare-class recall): threshold tuning on predict_proba - lowering the decision threshold for
      Night_Blindness and Scurvy - will lift their recall above 0.60 / 0.75 with a macro F1 cost
-     smaller than 0.02. SMOTE oversampling of the training set is expected to help less than
-     threshold tuning because class_weight='balanced_subsample' is already active in the model.
+     smaller than 0.02. The RandomForestClassifier already uses class_weight='balanced_subsample'
+     to counter imbalance; threshold tuning adds a second, targeted lever.
 
   H2 (intake ablation): at least 2 of the 8 intake features can be dropped with val macro F1 loss
      below 0.005. The FFQ can be shortened without losing diagnostic accuracy.
@@ -202,7 +197,8 @@ Expected outcomes:
 
   1. Threshold tuning: NB recall rises from 0.43 to ~0.65-0.75, Scurvy recall from 0.67 to ~0.80.
      Macro F1 drops by ~0.01-0.02 because the rare-class precision degrades.
-  2. SMOTE: marginal or no gain vs threshold tuning. Reported for completeness.
+  2. Negative-perm removal: a small number of features (likely demographics or redundant columns)
+     will have negative permutation importance and will be dropped before ablation.
   3. Intake ablation: folate_intake or vitamin_e_intake likely droppable (no disease in this
      dataset is primarily folate / E deficient). vitamin_a_intake, vitamin_d_intake, iron_intake
      not droppable (direct diagnostic links).
@@ -301,8 +297,8 @@ print_tile(size="h3", key='feature_selection_explanations', value=feature_select
 # ---
 # ## E. Data Preparation
 #
-# Already encoded and scaled upstream. No additional transforms here, except inside the SMOTE
-# comparison (G.6.b) where SMOTE operates on the training split only.
+# Already encoded and scaled upstream. No additional transforms here; the experiment works
+# directly on the train/val/test splits from the preparation notebook.
 
 # %% [markdown]
 # ---
@@ -390,14 +386,12 @@ print_tile(size="h3", key='algorithm_selection_explanations', value=algorithm_se
 threshold_grid_NB     = np.round(np.arange(0.05, 0.55, 0.02), 3)
 threshold_grid_Scurvy = np.round(np.arange(0.05, 0.55, 0.02), 3)
 
-smote_k_neighbors = 5   # imblearn default; NB has ~150 train rows so k=5 is safe
-
 # %%
 # My hyperparameter selection explanation is:
 hyperparameters_selection_explanations = """
-This experiment tunes three classes of hyperparameters:
+This experiment tunes two classes of hyperparameters:
 
-  1. Decision-threshold hyperparameters (primary tuning target in G.6.a):
+  1. Decision-threshold hyperparameters (primary tuning target in G.6):
      Per-class probability thresholds for Night_Blindness and Scurvy are tuned via an exhaustive
      grid search on the validation split. The grid covers 0.05-0.55 in 0.02 steps (~625 threshold
      pairs), with the operating point selected as the maximum val macro F1 subject to recall floors
@@ -405,16 +399,11 @@ This experiment tunes three classes of hyperparameters:
      the model internals - a standard post-hoc calibration step for imbalanced classifiers
      (see Zou et al., 2016, for a discussion of optimal threshold selection).
 
-  2. SMOTENC oversampling hyperparameters (G.6.b):
-     k_neighbors=5 (imblearn default) and two sampling strategies ('not majority' and a mild
-     per-class target). SMOTENC is used instead of standard SMOTE because it correctly treats
-     one-hot encoded and binary symptom columns as categorical, preserving strict 0/1 values in
-     synthetic samples and avoiding the physically impossible fractional category problem
-     (e.g. gender_Male = 0.63) that would arise with standard SMOTE.
-
-  3. Ablation threshold (G.5):
-     Intake features are dropped only if the cumulative greedy-drop macro F1 loss stays below 0.01.
-     This 0.01 tolerance is the tunable 'budget' parameter for the ablation search.
+  2. Ablation threshold (G.5):
+     A step-wise greedy drop: intake features are removed one at a time as long as each step does
+     not decrease val macro F1 vs the current running best. The ablation starts from the feature
+     set already pruned of negative-permutation-importance features (G.4), so only genuinely
+     redundant intake features are considered.
 """
 
 
@@ -463,7 +452,8 @@ ref_test = evaluate(rf_ref, X_test_B, y_test, "reference / test")
 # the model). Shown side-by-side so the final report can name the real predictors.
 
 # %%
-print("\nComputing permutation importance on validation (this takes ~30-60s) ...")
+# Takes 90s to run
+print("\nComputing permutation importance on validation...")
 perm = permutation_importance(
     rf_ref, X_val_B, y_val,
     scoring="f1_macro",
@@ -481,7 +471,7 @@ imp_df = pd.DataFrame({
 }).sort_values("perm_importance", ascending=False).reset_index(drop=True)
 
 print("\n=== Feature importance (sorted by permutation importance on val) ===")
-display(imp_df.head(30))
+display(imp_df.head(50))
 
 top_imp = imp_df.head(20).copy()
 chart_imp = (
@@ -499,6 +489,22 @@ chart_imp = (
 )
 display(chart_imp)
 
+# %%
+# Remove features whose permutation importance is negative: shuffling them improves (or does not
+# hurt) val macro F1, so they are adding noise rather than signal.
+noise_cols = imp_df[imp_df["perm_importance"] < 0]["feature"].tolist()
+if noise_cols:
+    print(f"\nFeatures with negative permutation importance (removed): {noise_cols}")
+else:
+    print("\nNo features with negative permutation importance.")
+cfg_B_clean = [c for c in cfg_B_cols if c not in noise_cols]
+
+rf_clean = make_rf()
+rf_clean.fit(X_train[cfg_B_clean], y_train)
+print("\n=== After removing negative-perm features ===")
+clean_val  = evaluate(rf_clean, X_val[cfg_B_clean],  y_val,  "clean / val")
+clean_test = evaluate(rf_clean, X_test[cfg_B_clean], y_test, "clean / test")
+
 
 # %% [markdown]
 # ### G.5 Intake Ablation
@@ -508,32 +514,39 @@ display(chart_imp)
 # the intake whose removal preserves macro F1 best, stop when cumulative loss reaches 0.01.
 
 # %%
-# Build a compact summary table for comparing the current result.
+# Leave-one-out over intake features still present in cfg_B_clean (after neg-perm removal).
+# Reference is the clean model; delta shows whether removing an intake feature helps or hurts.
 ablation_rows = []
 for drop_col in intake_cols:
-    cols = [c for c in cfg_B_cols if c != drop_col]
+    if drop_col not in cfg_B_clean:
+        continue  # already removed as negative-perm
+    cols = [c for c in cfg_B_clean if c != drop_col]
     m = make_rf()
     m.fit(X_train[cols], y_train)
     ev = evaluate(m, X_val[cols], y_val, f"  drop {drop_col}")
     ablation_rows.append({
         "dropped":        drop_col,
         "val_macro_f1":   round(ev["macro_f1"], 4),
-        "delta_vs_ref":   round(ev["macro_f1"] - ref_val["macro_f1"], 4),
+        "delta_vs_clean": round(ev["macro_f1"] - clean_val["macro_f1"], 4),
         "recall_NB":      round(ev["recall_NB"], 3),
         "recall_Scurvy":  round(ev["recall_Scurvy"], 3),
     })
 
-ablation_df = pd.DataFrame(ablation_rows).sort_values("delta_vs_ref", ascending=False)
-print("\n=== Leave-one-out intake ablation ===")
-print(f"Reference (no drop) val macro F1 = {ref_val['macro_f1']:.4f}")
+ablation_df = pd.DataFrame(ablation_rows).sort_values("delta_vs_clean", ascending=False)
+print("\n=== Leave-one-out intake ablation (starting from clean feature set) ===")
+print(f"Clean model val macro F1 = {clean_val['macro_f1']:.4f}")
 display(ablation_df)
 
 
 
 # %%
-# Greedy multi-drop
+# Greedy multi-drop: at each step, try removing each remaining intake feature and pick the one
+# that maximises val macro F1. Accept the drop only if the best-possible drop does NOT decrease
+# val macro F1 vs the previous step (step-wise criterion). This stops as soon as no further
+# removal keeps performance at least as good as the current running best.
 droppable = []
-remaining_cols = cfg_B_cols.copy()
+remaining_cols = cfg_B_clean.copy()
+prev_mf1 = clean_val["macro_f1"]  # running best: updated after each accepted drop
 
 for _ in range(len(intake_cols)):
     candidates = []
@@ -548,23 +561,32 @@ for _ in range(len(intake_cols)):
     if not candidates:
         break
     c_best, mf1_best = max(candidates, key=lambda kv: kv[1])
-    # Accept drop if cumulative loss vs reference stays below 0.01
-    if (ref_val["macro_f1"] - mf1_best) < 0.010:
+    # Accept drop only if it does not decrease val macro F1 vs the previous step
+    if mf1_best >= prev_mf1:
         droppable.append({"dropped_step": len(droppable) + 1,
                           "feature": c_best,
                           "val_macro_f1_after_drop": round(mf1_best, 4),
-                          "cumulative_loss_vs_ref":  round(ref_val["macro_f1"] - mf1_best, 4)})
+                          "step_delta":  round(mf1_best - prev_mf1, 4)})
         remaining_cols = [x for x in remaining_cols if x != c_best]
+        prev_mf1 = mf1_best
     else:
         break
 
-print("\n=== Greedy intake dropping (stop when cumulative macro F1 loss >= 0.01) ===")
+print("\n=== Greedy intake dropping (stop when best drop decreases val macro F1 vs previous step) ===")
 if droppable:
     display(pd.DataFrame(droppable))
     print(f"Final reduced feature set size: {len(remaining_cols)} "
           f"(dropped {len(droppable)} intake features of {len(intake_cols)})")
 else:
-    print("No intake feature is droppable at the 0.010 macro F1 tolerance.")
+    print("No intake feature can be removed without decreasing val macro F1.")
+
+# %%
+# Fit the ablated model on remaining_cols and report F1 + recall before moving to threshold tuning.
+rf_ablated = make_rf()
+rf_ablated.fit(X_train[remaining_cols], y_train)
+print("\n=== Ablated model (clean features + greedy intake drop) — before threshold tuning ===")
+ablated_val  = evaluate(rf_ablated, X_val[remaining_cols],  y_val,  "ablated / val")
+ablated_test = evaluate(rf_ablated, X_test[remaining_cols], y_test, "ablated / test")
 
 
 # %% [markdown]
@@ -577,8 +599,8 @@ else:
 # class if its probability exceeds the threshold; otherwise argmax over all classes.
 
 # %%
-proba_val  = rf_ref.predict_proba(X_val_B)
-proba_test = rf_ref.predict_proba(X_test_B)
+proba_val  = rf_ablated.predict_proba(X_val[remaining_cols])
+proba_test = rf_ablated.predict_proba(X_test[remaining_cols])
 
 def predict_with_thresholds(proba, thr_nb, thr_scurvy):
     """Apply class-specific probability thresholds to override the default argmax prediction.
@@ -645,63 +667,13 @@ print(f"  thr_NB={chosen_thr_nb:.2f}, thr_Scurvy={chosen_thr_sc:.2f}  "
 
 
 # %% [markdown]
-# #### G.6.b SMOTE comparison
-#
-# Oversample rare classes on the TRAIN split only, retrain RF with identical hyperparameters,
-# re-evaluate on val.
-
-# %%
-print("\n=== SMOTENC oversampling comparison ===")
-# Identify categorical (binary 0/1) column positions so SMOTENC preserves strict integer values
-# in synthetic samples. Standard SMOTE would interpolate between 0 and 1, producing fractional
-# values (e.g. gender_Male = 0.63) that are physically impossible for OHE / symptom columns.
-cat_mask    = X_train_B.isin([0, 1]).all()
-cat_indices = np.where(cat_mask.values)[0].tolist()
-print(f"Categorical column indices passed to SMOTENC: {len(cat_indices)} of {X_train_B.shape[1]} features")
-
-smote_configs = {
-    "smotenc_not_majority": SMOTENC(sampling_strategy="not majority",
-                                    k_neighbors=smote_k_neighbors,
-                                    categorical_features=cat_indices,
-                                    random_state=42),
-    "smotenc_mild":         SMOTENC(sampling_strategy={NB_IDX: 500, SCURVY_IDX: 300},
-                                    k_neighbors=smote_k_neighbors,
-                                    categorical_features=cat_indices,
-                                    random_state=42),
-}
-
-smote_rows = []
-for name, sampler in smote_configs.items():
-    try:
-        Xr, yr = sampler.fit_resample(X_train_B, y_train)
-        m = make_rf()
-        m.fit(Xr, yr)
-        ev = evaluate(m, X_val_B, y_val, f"  {name} / val")
-        smote_rows.append({
-            "variant":        name,
-            "train_rows":     len(yr),
-            "val_macro_f1":   round(ev["macro_f1"], 3),
-            "val_bal_acc":    round(ev["balanced_accuracy"], 3),
-            "recall_NB":      round(ev["recall_NB"], 3),
-            "recall_Scurvy":  round(ev["recall_Scurvy"], 3),
-            "delta_vs_ref":   round(ev["macro_f1"] - ref_val["macro_f1"], 3),
-        })
-    except Exception as e:
-        print(f"  {name} failed: {e}")
-        smote_rows.append({"variant": name, "error": str(e)})
-
-smote_df = pd.DataFrame(smote_rows)
-display(smote_df)
-
-
-# %% [markdown]
 # ### G.7 Final Candidate
 #
 # Apply the chosen thresholds to the reference RF on validation AND test. Report per-class
 # precision / recall / F1 and the confusion matrix.
 
 # %%
-# Convert predictions into confusion-matrix counts for error analysis.
+# Compute all predictions and reference vs thresholded summary.
 def per_class_table(y_true, y_pred, note):
     prec = precision_score(y_true, y_pred, labels=range(len(label_names)),
                            average=None, zero_division=0)
@@ -716,19 +688,10 @@ def per_class_table(y_true, y_pred, note):
     display(df)
     return df
 
-pred_val_ref  = rf_ref.predict(X_val_B)
-pred_test_ref = rf_ref.predict(X_test_B)
-
-print("=== Reference RF-B (argmax) ===")
-per_class_table(y_val,  pred_val_ref,  "Reference / validation")
-per_class_table(y_test, pred_test_ref, "Reference / test")
-
+pred_val_ref  = rf_ablated.predict(X_val[remaining_cols])
+pred_test_ref = rf_ablated.predict(X_test[remaining_cols])
 pred_val_thr  = predict_with_thresholds(proba_val,  chosen_thr_nb, chosen_thr_sc)
 pred_test_thr = predict_with_thresholds(proba_test, chosen_thr_nb, chosen_thr_sc)
-
-print(f"\n=== Thresholded RF-B (thr_NB={chosen_thr_nb:.2f}, thr_Scurvy={chosen_thr_sc:.2f}) ===")
-per_class_table(y_val,  pred_val_thr,  "Thresholded / validation")
-per_class_table(y_test, pred_test_thr, "Thresholded / test")
 
 def _mf1(yt, yp):
     return round(f1_score(yt, yp, average="macro", zero_division=0), 3)
@@ -737,7 +700,7 @@ def _rec(yt, yp, idx):
                               average=None, zero_division=0)[idx], 3)
 
 summary = pd.DataFrame([
-    {"variant": "reference (argmax)",
+    {"variant": "ablated (argmax)",
      "val_macro_f1":  _mf1(y_val,  pred_val_ref),
      "test_macro_f1": _mf1(y_test, pred_test_ref),
      "val_NB_recall":      _rec(y_val,  pred_val_ref,  NB_IDX),
@@ -755,9 +718,23 @@ summary = pd.DataFrame([
 print("\n=== Reference vs thresholded summary ===")
 display(summary)
 
-cm = confusion_matrix(y_val, pred_val_thr, labels=range(len(label_names)))
-print("\nThresholded model validation confusion matrix:")
-display(plot_confusion_matrix(cm, label_names, title="Validation — thresholded model"))
+# %%
+# Winner — Validation
+print("=== Ablated model (argmax, no threshold override) ===")
+per_class_table(y_val, pred_val_ref, "Ablated / validation")
+print(f"\n=== Ablated + thresholded (thr_NB={chosen_thr_nb:.2f}, thr_Scurvy={chosen_thr_sc:.2f}) ===")
+per_class_table(y_val, pred_val_thr, "Thresholded / validation")
+cm_val = confusion_matrix(y_val, pred_val_thr, labels=range(len(label_names)))
+display(plot_confusion_matrix(cm_val, label_names, title="Validation — thresholded model"))
+
+# %%
+# Winner — Test (sanity check only, do not tune against test)
+print("=== Ablated model (argmax, no threshold override) ===")
+per_class_table(y_test, pred_test_ref, "Ablated / test")
+print(f"\n=== Ablated + thresholded (thr_NB={chosen_thr_nb:.2f}, thr_Scurvy={chosen_thr_sc:.2f}) ===")
+per_class_table(y_test, pred_test_thr, "Thresholded / test")
+cm_test = confusion_matrix(y_test, pred_test_thr, labels=range(len(label_names)))
+display(plot_confusion_matrix(cm_test, label_names, title="Test — thresholded model"))
 
 
 

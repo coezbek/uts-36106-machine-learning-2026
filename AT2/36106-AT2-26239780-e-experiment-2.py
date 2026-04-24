@@ -516,16 +516,19 @@ print(f"\nWinner: {winner['model']} on {winner['config']}  "
       f"val_macro_f1 = {winner['val_macro_f1']}  (cv_macro_f1 = {winner['cv_macro_f1']})")
 
 # %%
-# Test-split sanity check for the overall winner
+# Compute winner predictions on validation and test.
 winner_est = best_estimators[(winner["model"], winner["config"])]
 winner_cols = configs[winner["config"]]
-test_m = evaluate_on(X_test[winner_cols], y_test, winner_est)
-print("\nWinner test-split metrics:")
-for k, v in test_m.items():
-    print(f"  {k:<20}  {v:.3f}")
+y_pred_val_w  = winner_est.predict(X_val[winner_cols])
+y_pred_test_w = winner_est.predict(X_test[winner_cols])
 
-# Per-class precision / recall / F1 on validation for the winner
-y_pred_val_w = winner_est.predict(X_val[winner_cols])
+# %%
+# Winner — Validation
+val_m = evaluate_on(X_val[winner_cols], y_val, winner_est)
+print(f"\nWinner: {winner['model']} on {winner['config']}")
+print("\nValidation metrics:")
+for k, v in val_m.items():
+    print(f"  {k:<20}  {v:.3f}")
 per_class_val = pd.DataFrame({
     "precision": precision_score(y_val, y_pred_val_w, average=None,
                                  labels=range(len(label_names)), zero_division=0),
@@ -537,9 +540,15 @@ per_class_val = pd.DataFrame({
 }, index=label_names).round(3)
 print("\nWinner per-class precision / recall / F1 (validation):")
 display(per_class_val)
+cm = confusion_matrix(y_val, y_pred_val_w, labels=range(len(label_names)))
+display(plot_confusion_matrix(cm, label_names, title="Validation — winner model"))
 
-# Same on test
-y_pred_test_w = winner_est.predict(X_test[winner_cols])
+# %%
+# Winner — Test (sanity check only, do not tune against test)
+test_m = evaluate_on(X_test[winner_cols], y_test, winner_est)
+print("\nWinner test-split metrics (sanity check only, do not tune against test):")
+for k, v in test_m.items():
+    print(f"  {k:<20}  {v:.3f}")
 per_class_test = pd.DataFrame({
     "precision": precision_score(y_test, y_pred_test_w, average=None,
                                  labels=range(len(label_names)), zero_division=0),
@@ -551,11 +560,8 @@ per_class_test = pd.DataFrame({
 }, index=label_names).round(3)
 print("\nWinner per-class precision / recall / F1 (test):")
 display(per_class_test)
-
-# Confusion matrix
-cm = confusion_matrix(y_val, y_pred_val_w, labels=range(len(label_names)))
-print("\nWinner validation confusion matrix:")
-display(plot_confusion_matrix(cm, label_names, title="Validation — winner model"))
+cm_test = confusion_matrix(y_test, y_pred_test_w, labels=range(len(label_names)))
+display(plot_confusion_matrix(cm_test, label_names, title="Test — winner model"))
 
 
 # %%
@@ -566,7 +572,7 @@ chart = (
     .encode(
         x=alt.X("model:N", title="Model"),
         y=alt.Y("val_macro_f1:Q", title="Validation macro F1",
-                scale=alt.Scale(domain=[0.5, 0.9])),
+                scale=alt.Scale(zero=False, domain=[0.5, 0.9])),
         color=alt.Color("config:N", title="Feature config"),
         xOffset=alt.XOffset("config:N"),
         tooltip=["model:N", "config:N",
