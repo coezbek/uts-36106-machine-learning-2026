@@ -328,7 +328,7 @@ rf_best_params = {
 }
 
 def make_rf():
-    """Return a fresh RandomForestClassifier with the experiment-2 winning hyperparameters."""
+    """Recreate the tuned experiment-2 RandomForest so each intervention starts from the same base."""
     return RandomForestClassifier(**rf_best_params)
 
 
@@ -429,6 +429,9 @@ perm = permutation_importance(
 )
 
 # Assemble a summary table for comparison.
+# Showing permutation and impurity importance together helps explain disagreements:
+# impurity importance can over-credit correlated features, while permutation importance
+# measures the realised validation-score drop when a feature is shuffled.
 imp_df = pd.DataFrame({
     "feature":         X_val_B.columns,
     "perm_importance": perm.importances_mean.round(4),
@@ -525,6 +528,7 @@ def predict_with_thresholds(proba, thr_nb, thr_scurvy):
 threshold_rows = []
 for thr_nb in threshold_grid_NB:
     for thr_sc in threshold_grid_Scurvy:
+        # Every row in this sweep is one candidate screening policy for the two rare classes.
         pred = predict_with_thresholds(proba_val, thr_nb, thr_sc)
         threshold_rows.append({
             "thr_NB":         thr_nb,
@@ -557,8 +561,9 @@ for nb_floor, sc_floor in [(0.45, 0.65), (NB_FLOOR, SCURVY_FLOOR), (0.55, 0.75)]
     else:
         print(f"\nNo (thr_NB, thr_Scurvy) pair hits NB>={nb_floor:.2f} & Scurvy>={sc_floor:.2f}.")
 
-# Deterministic choice: pick the operating point at the chosen NB/Scurvy floor.
-# If the floor is unattainable on this run, fall back to the highest macro F1 with NB>=0.45.
+# Deterministic choice: pick the best macro-F1 row that meets both recall floors.
+# If that is unattainable on this run, fall back to the best row with at least
+# a modest Night_Blindness lift so the notebook still reports a clinically meaningful policy.
 chosen = threshold_df[(threshold_df["val_recall_NB"] >= NB_FLOOR) &
                       (threshold_df["val_recall_Scurvy"] >= SCURVY_FLOOR)]
 if len(chosen) == 0:
@@ -580,6 +585,7 @@ print(f"\nChosen operating point: thr_NB={chosen_thr_nb:.2f}, thr_Scurvy={chosen
 # %%
 # Compute all predictions and reference vs thresholded summary.
 def per_class_table(y_true, y_pred, note):
+    """Return per-class precision/recall/F1/support so rare classes are not hidden by averages."""
     prec = precision_score(y_true, y_pred, labels=range(len(label_names)),
                            average=None, zero_division=0)
     rec  = recall_score(y_true, y_pred, labels=range(len(label_names)),

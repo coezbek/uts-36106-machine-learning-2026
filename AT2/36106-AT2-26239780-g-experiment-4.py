@@ -372,6 +372,7 @@ print_tile(size="h3", key='data_transformation_2_explanations', value=data_trans
 
 # %%
 # Set per-disease minimum recall targets before choosing probability thresholds.
+# Rare or clinically costly misses get slightly more permissive screening targets.
 recall_floors = {
     "Anemia": 0.90,
     "Healthy": 0.90,
@@ -483,8 +484,9 @@ print("\nRecall floors used for threshold selection:")
 print(recall_floors)
 
 # Lightweight RandomizedSearchCV for HistGradientBoosting on the Anemia binary task.
-# Only learning_rate and max_iter are tuned - the two most influential HistGB parameters.
-# Result is reused for all five binary HistGB models to avoid repeated expensive searches.
+# Only learning_rate and max_iter are tuned: the aim is a fair challenger, not a full second
+# optimisation project. The result is reused for all five binary HistGB models to avoid repeated
+# expensive searches with only marginal expected benefit.
 print("\nTuning HistGradientBoosting (Anemia binary proxy task) ...")
 y_train_anemia = binary_targets["Anemia"]["train"]  # created in E.2
 _hgb_param_grid = {
@@ -592,6 +594,7 @@ def choose_threshold(y_true, y_score, recall_floor):
     return chosen, threshold_df
 
 def evaluate_binary_at_threshold(y_true, y_score, threshold):
+    """Evaluate one binary classifier at one fixed operating threshold."""
     pred = (y_score >= threshold).astype(int)
     tn, fp, fn, tp = confusion_matrix(y_true, pred, labels=[0, 1]).ravel()
     return {
@@ -621,6 +624,7 @@ roc_curve_rows = []
 threshold_tables = {}
 
 for model_name, base_model in model_specs.items():
+    # Train a separate binary model per disease so each class gets its own ranking function.
     fitted_models[model_name] = {}
     for class_id, class_name in enumerate(label_names):
         y_train_bin = binary_targets[class_name]["train"]
@@ -639,6 +643,7 @@ for model_name, base_model in model_specs.items():
         )
         threshold_tables[(model_name, class_name)] = threshold_df
 
+        # Freeze the threshold on validation, then measure that exact operating point on test.
         val_metrics = evaluate_binary_at_threshold(
             y_val_bin, val_score, float(chosen["threshold"])
         )

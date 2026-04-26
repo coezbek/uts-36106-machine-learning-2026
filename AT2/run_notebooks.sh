@@ -20,6 +20,15 @@ ORDERED=(
 )
 
 case "$ACTION" in
+    exec)
+        echo "=== Executing notebooks in place ==="
+        for nb in "${ORDERED[@]}"; do
+            echo "  exec: ${nb}.ipynb"
+            uv run jupyter nbconvert --to notebook --execute --inplace \
+                --ExecutePreprocessor.timeout=1800 "${nb}.ipynb"
+            python3 strip_nb_metadata.py "${nb}.ipynb"
+        done
+        ;;
     to-py)
         echo "=== Converting notebooks to Jupytext ==="
         for nb in "${ORDERED[@]}"; do
@@ -35,9 +44,9 @@ case "$ACTION" in
             else
                 uv run jupytext --to notebook "${nb}.py" --output "${nb}.ipynb"
             fi
+            python3 strip_nb_metadata.py "${nb}.ipynb"
             echo "  synced: ${nb}.ipynb"
         done
-        python3 strip_nb_metadata.py "${ORDERED[@]/%/.ipynb}"
         ;;
     pdf)
         echo "=== Generating PDFs ==="
@@ -74,7 +83,7 @@ PYEOF
         done
         ;;
     *)
-        echo "Usage: bash run_notebooks.sh [to-py|to-ipynb|pdf]" >&2
+        echo "Usage: bash run_notebooks.sh [exec|to-py|to-ipynb|pdf]" >&2
         exit 1
         ;;
 esac

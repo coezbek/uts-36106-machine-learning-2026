@@ -257,7 +257,9 @@ display(
 # `X_train` (which already contains one-hot encoded categoricals, scaled numerics, and symptom flags).
 
 # %%
-# Columns we want to ISOLATE as "intake" and "serum" add-ons.
+# Columns we want to isolate as the two optional paid data-collection pathways.
+# This lets the experiment answer the insurer's actual business choice:
+# questionnaire only, questionnaire + dietician FFQ, or questionnaire + serum tests.
 intake_cols = [
     "vitamin_a_intake", "vitamin_c_intake", "vitamin_d_intake", "vitamin_e_intake",
     "vitamin_b12_intake", "folate_intake", "calcium_intake", "iron_intake",
@@ -410,6 +412,7 @@ print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperp
 
 # %%
 def evaluate_preds(y_true, y_pred):
+    """Return the metric bundle used for every model/config comparison row."""
     return {
         "accuracy":          accuracy_score(y_true, y_pred),
         "balanced_accuracy": balanced_accuracy_score(y_true, y_pred),
@@ -422,6 +425,8 @@ def evaluate_preds(y_true, y_pred):
     }
 
 # ---- Rule-based baseline (reproduced here so its metrics appear alongside the ML runs) ----
+# Keeping the heuristic in the same results table makes the "is ML better than simple clinical rules?"
+# question explicit instead of burying the baseline in a separate notebook.
 def rule_based_baseline_predict(X: pd.DataFrame) -> np.ndarray:
     label_to_id = {n: i for i, n in enumerate(label_names)}
     preds = np.full(len(X), fill_value=label_to_id["Anemia"], dtype=int)
@@ -431,6 +436,7 @@ def rule_based_baseline_predict(X: pd.DataFrame) -> np.ndarray:
         effective = mask.to_numpy() & ~assigned
         preds[effective] = label_to_id[class_name]
         assigned[effective] = True
+    # Rule order matters: later rules cannot overwrite a case already assigned above.
     apply_rule(X["symptoms_count"] == 0,                                                   "Healthy")
     apply_rule((X["Peripheral neuropathy"] == 1) & (X["has_muscle_weakness"] == 0),        "Anemia")
     apply_rule(X["has_bone_pain"] == 1,                                                    "Rickets_Osteomalacia")
@@ -458,6 +464,7 @@ rows.append({
 })
 
 for cfg_name, cols in configs.items():
+    # Slice once per configuration so every model sees the same train/validation data in that arm.
     Xtr = X_train[cols]
     Xvl = X_val[cols]
     for mdl_name, mdl in models.items():
@@ -496,6 +503,7 @@ display(results_sorted)
 
 # %%
 # Build a compact summary table for comparing the current result.
+# `idxmax` keeps the single best validation row within each configuration.
 print("\n=== Best model per configuration ===")
 best_per_cfg = results.loc[results.groupby("config")["val_macro_f1"].idxmax()].reset_index(drop=True)
 display(best_per_cfg)

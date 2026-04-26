@@ -419,6 +419,7 @@ print_tile(size="h3", key='hyperparameters_selection_explanations', value=hyperp
 
 # %%
 def evaluate_on(Xs, y, estimator):
+    """Score one fitted estimator on one split using the experiment's comparison metrics."""
     pred = estimator.predict(Xs)
     return {
         "accuracy":          accuracy_score(y, pred),
@@ -436,6 +437,7 @@ best_estimators = {}  # (model_name, cfg_name) -> fitted best estimator
 for mdl_name, base_mdl in models.items():
     for cfg_name, cols in configs.items():
         print(f"\n>>> Tuning {mdl_name} on {cfg_name} ...")
+        # Validation is held out here; RandomizedSearchCV only sees the training split via CV.
         Xtr = X_train[cols]
         Xvl = X_val[cols]
         t0 = time.time()
@@ -453,6 +455,7 @@ for mdl_name, base_mdl in models.items():
         search.fit(Xtr, y_train)
         elapsed = time.time() - t0
 
+        # `best_estimator_` is already refit on the full training split using the winning params.
         best_est = search.best_estimator_
         best_estimators[(mdl_name, cfg_name)] = best_est
 
@@ -510,7 +513,8 @@ print("\n=== Tuned vs experiment-1 default ===")
 display(comparison[["model", "config", "val_macro_f1", "exp1_val_macro_f1", "delta_vs_exp1"]])
 
 # %%
-# Winner selection (highest val macro F1 among the 4)
+# Winner selection: choose the single operating candidate to carry forward into experiment 3.
+# Validation macro F1 remains the primary criterion because it matches the business objective.
 winner = tuned_df.sort_values("val_macro_f1", ascending=False).iloc[0]
 print(f"\nWinner: {winner['model']} on {winner['config']}  "
       f"val_macro_f1 = {winner['val_macro_f1']}  (cv_macro_f1 = {winner['cv_macro_f1']})")
