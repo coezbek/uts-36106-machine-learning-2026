@@ -177,7 +177,6 @@ insurer we must confirm the conclusion holds after a proper tuning sweep, otherw
 decision could be overturned by a better-tuned model that benefits from serum.
 """
 
-
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_hypothesis', value=experiment_hypothesis)
@@ -200,7 +199,6 @@ Expected outcomes:
    easier to tune to the sweet spot.
 """
 
-
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h3", key='experiment_expectations', value=experiment_expectations)
@@ -222,7 +220,6 @@ try:
   y_test = pd.read_csv(at.folder_path / 'y_test.csv')
 except Exception as e:
   print(e)
-
 
 # %%
 # y values arrive as one-column dataframes; squeeze converts them to Series for sklearn.
@@ -279,48 +276,19 @@ assert set(cfg_D) - set(cfg_B) == set(serum_cols)
 # ---
 # ## F. Feature Engineering
 #
-# ### F.1 Intake Completeness Flag
-#
-# A single engineered feature is added to capture whether a patient has any missing intake measurements.
-# All 8 intake columns were clipped to >= 0 in the preparation notebook, but the StandardScaler may
-# have pushed zero-intake values to unusual scale positions. An explicit `has_any_zero_intake` flag
-# surfaces this as an explicit signal.
-
-# %%
-import sklearn.preprocessing  # already loaded via sklearn.ensemble; ensure available
-
-for split_name, X_split in [("train", None), ("val", None), ("test", None)]:
-    pass  # placeholder - feature is added below after reload
-
-# Add to each split: 1 if any intake column is exactly 0 (pre-scaling zero = no reported intake)
-_zero_threshold = 0.0  # post-scaling threshold; 0 after StandardScaler means original was at the mean (rare)
-# Instead use the raw intake column names to flag patients whose scaled value is below -2 (i.e. very low intake)
-intake_flag_col = "low_intake_count"
-for df_split, split_label in [(X_train, "train"), (X_val, "val"), (X_test, "test")]:
-    intake_present = [c for c in intake_cols if c in df_split.columns]
-    df_split[intake_flag_col] = (df_split[intake_present] < -1.5).sum(axis=1)
-
-print(f"Added feature '{intake_flag_col}' - count of intake columns with z-score < -1.5 (very low intake).")
-print(f"Train distribution:\n{X_train[intake_flag_col].value_counts().sort_index()}")
-
-# Update config column lists to include the new feature
-all_cols = X_train.columns.tolist()
-cfg_B = [c for c in all_cols if c not in serum_cols]
-cfg_D = all_cols.copy()
-configs = {
-    "B_plus_intake":         cfg_B,
-    "D_plus_intake_serum":   cfg_D,
-}
+# No new feature engineering is performed in this experiment. The two configurations differ only
+# by whether the four serum biomarker columns are included on top of the questionnaire and intake
+# features. Keeping the feature set identical to experiment 1 isolates the contribution of
+# hyperparameter tuning from any feature-engineering effect. New feature work is deferred to
+# experiment 3.
 
 # %%
 # My feature engineering explanation is:
 feature_engineering_1_explanations = """
-A single engineered feature is created: 'low_intake_count', the number of intake columns with a
-standardised z-score below -1.5 (i.e. very low dietary intake relative to the training population).
-This captures a 'multi-deficiency burden' signal that a patient with three simultaneously low
-intakes is more likely to be in a disease state than one with a single low intake. It is a
-simple count that is invariant to which specific intakes are low, acting as a data-quality and
-severity indicator for the dietary assessment.
+No new feature engineering is performed in this experiment. The two configurations differ only
+by whether the four serum biomarker columns are included on top of the questionnaire and intake
+features. Keeping the feature set identical to experiment 1 isolates the contribution of
+hyperparameter tuning from any feature-engineering effect.
 """
 
 
@@ -400,8 +368,10 @@ Search space covers the main axes of RF / ExtraTrees regularisation and capacity
   - criterion: gini vs entropy. Small effect usually; included for completeness.
 
 RandomizedSearchCV with 40 samples gives a decent coverage of the 8,640-point grid without full
-enumeration. Stratified 3-fold CV preserves the rare-class proportions in each fold.
-Scoring = f1_macro to match the primary metric from the EDA business objective.
+enumeration; random sampling has been shown to outperform grid search for hyperparameter
+optimisation when only a small number of dimensions matter (Bergstra & Bengio, 2012). Stratified
+3-fold CV preserves the rare-class proportions in each fold. Scoring = f1_macro to match the
+primary metric from the EDA business objective.
 """
 
 
@@ -477,7 +447,6 @@ for mdl_name, base_mdl in models.items():
               f"({elapsed:.0f}s)")
 
 tuned_df = pd.DataFrame(tuned_results)
-
 
 # %% [markdown]
 # ### G.4 Model Technical Performance
@@ -567,7 +536,6 @@ display(per_class_test)
 cm_test = confusion_matrix(y_test, y_pred_test_w, labels=range(len(label_names)))
 display(plot_confusion_matrix(cm_test, label_names, title="Test — winner model"))
 
-
 # %%
 # Chart: val macro F1 per (model, config)
 chart = (
@@ -588,7 +556,6 @@ chart = (
     .properties(width=450, height=320, title="Experiment 2: RF & ExtraTrees tuned on configs B & D")
 )
 display(chart)
-
 
 # %%
 # My model performance explanation is:
@@ -677,7 +644,6 @@ Partially Confirmed.
   - ExtraTrees did NOT catch up to RF after tuning (0.711 vs 0.809, -0.098). Rejected.
 """
 
-
 # %%
 # DO NOT MODIFY THE CODE IN THIS CELL
 print_tile(size="h2", key='experiment_outcomes_explanations', value=experiment_outcome)
@@ -691,3 +657,15 @@ print_tile(size="h2", key='experiment_outcomes_explanations', value=experiment_o
 #      threshold-tune the predict_proba on validation to hit a rare-class recall floor.
 #   3. If config D still tied config B: the serum biomarkers are confirmed not useful in this
 #      dataset. Final report should name this and the EDA-flagged anomalies as the cause.
+
+# %% [markdown]
+# ---
+# ## References
+#
+# - Bergstra, J., & Bengio, Y. (2012). Random search for hyper-parameter optimization. *Journal
+#   of Machine Learning Research, 13*, 281-305.
+# - Breiman, L. (2001). Random forests. *Machine Learning, 45*(1), 5-32.
+# - Geurts, P., Ernst, D., & Wehenkel, L. (2006). Extremely randomized trees. *Machine Learning,
+#   63*(1), 3-42.
+# - Pedregosa, F., et al. (2011). Scikit-learn: Machine learning in Python. *Journal of Machine
+#   Learning Research, 12*, 2825-2830.
