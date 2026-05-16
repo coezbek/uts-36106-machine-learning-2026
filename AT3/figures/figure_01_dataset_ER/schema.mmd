@@ -1,0 +1,104 @@
+%%{init: {"layout": "elk"}}%%
+erDiagram
+    person ||--o| customer : "person_id"
+    store ||--o{ customer : "store_id"
+    sales_territory ||--o{ customer : "territory_id"
+    sales_territory ||--o{ sales_order_header : "territory_id"
+    customer ||--o{ sales_order_header : "customer_id"
+    person ||--o{ sales_order_header : "sales_person_id"
+    person ||--o{ store : "sales_person_id"
+    sales_order_header ||--o{ sales_order_detail : "sales_order_id"
+    product ||--o{ sales_order_detail : "product_id"
+    special_offer ||--o{ sales_order_detail : "special_offer_id"
+    special_offer ||--o{ special_offer_product : "special_offer_id"
+    product ||--o{ special_offer_product : "product_id"
+    product_category ||--o{ product_sub_category : "product_category_id"
+    product_sub_category ||--o{ product : "product_subcategory_id"
+    unit_measure ||--o{ product : "size_unit_measure_code"
+    unit_measure ||--o{ product : "weight_unit_measure_code"
+    product ||--o{ product_cost_history : "product_id"
+    product ||--o{ product_list_price_history : "product_id"
+
+    person {
+        int person_id PK
+        string person_type
+        string first_name
+        string last_name
+    }
+    customer {
+        int customer_id PK
+        int person_id FK
+        int store_id FK
+        int territory_id FK
+        string account_number
+    }
+    store {
+        int store_id PK
+        int sales_person_id FK
+        string name
+    }
+    sales_territory {
+        int territory_id PK
+        string name
+        string CountryRegionCode
+        string group
+    }
+    sales_order_header {
+        int sales_order_id PK
+        int customer_id FK
+        int sales_person_id FK
+        int territory_id FK
+        date order_date
+        decimal total_due
+    }
+    sales_order_detail {
+        int sales_order_id PK
+        int sales_order_detail_id PK
+        int product_id FK
+        int special_offer_id FK
+        int order_quantity
+        decimal unit_price
+    }
+    product {
+        int product_id PK
+        int product_subcategory_id FK
+        string size_unit_measure_code FK
+        string weight_unit_measure_code FK
+        string name
+        decimal standard_cost
+        decimal list_price
+    }
+    product_sub_category {
+        int product_subcategory_id PK
+        int product_category_id FK
+        string name
+    }
+    product_category {
+        int product_category_id PK
+        string name
+    }
+    product_cost_history {
+        int product_id PK
+        date start_date PK
+        date end_date
+        decimal standard_cost
+    }
+    product_list_price_history {
+        int product_id PK
+        date start_date PK
+        date end_date
+        decimal list_price
+    }
+    special_offer {
+        int special_offer_id PK
+        string description
+        decimal discount_pct
+    }
+    special_offer_product {
+        int special_offer_id PK
+        int product_id PK
+    }
+    unit_measure {
+        string unit_measure_code PK
+        string name
+    }
